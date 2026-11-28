@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { addOne, buildSet, regenerate, type SetOptions } from './engine/generate';
 import { TEMPLATES } from './engine/registry';
-import type { Question } from './engine/types';
+import { LEVELS, type Question } from './engine/types';
 import { HomeView } from './views/HomeView';
 import { buildMock, MOCKS } from './engine/mock';
 import { TuitionButton } from './components/Tuition';
@@ -157,10 +157,10 @@ export default function App() {
       const q = addOne(TEMPLATES, options, questions);
       if (!q) return;
       // After the last question at the same level, so the stages stay together.
-      const order = ['foundational', 'core', 'stretch'];
+      const order = (l: string) => LEVELS.findIndex((x) => x.id === l);
       let at = 0;
       questions.forEach((x, i) => {
-        if (order.indexOf(x.level) <= order.indexOf(q.level)) at = i + 1;
+        if (order(x.level) <= order(q.level)) at = i + 1;
       });
       setQuestions((qs) => [...qs.slice(0, at), q, ...qs.slice(at)]);
       if (!example) setExample(defaultExample([...questions, q], TEMPLATES));

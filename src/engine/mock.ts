@@ -1,6 +1,6 @@
 import { buildQuestion, supportsCalc, totalMarks } from './generate';
 import { Rng, freshSeed } from './rng';
-import { LEVELS, levelsFor, type Calc, type Question, type Strand, type Template, type Tier } from './types';
+import { LEVELS, isSkill, levelsFor, type Calc, type Question, type Strand, type Template, type Tier } from './types';
 
 /** A mock paper: its length, and the share of the marks each strand gets. */
 export interface MockSpec {
@@ -44,7 +44,7 @@ export function buildMock(all: Template[], spec: MockSpec, seed = freshSeed()): 
   const out: Question[] = [];
   const keys = new Set<string>();
   const used = new Set<string>();
-  const pools = spec.shares.map(([strand]) => all.filter((t) => t.strand === strand && t.tiers.includes(spec.tier) && supportsCalc(t, spec.calc)));
+  const pools = spec.shares.map(([strand]) => all.filter((t) => t.strand === strand && t.tiers.includes(spec.tier) && supportsCalc(t, spec.calc) && !isSkill(t)));
 
   /** One question from the pool worth at most `room` marks, preferring unused types and the given level. */
   const add = (pool: Template[], room: number, turn: number): Question | null => {

@@ -68,7 +68,7 @@ describe('tiers follow the specification', () => {
 describe('topic filter', () => {
   for (const tier of ['KS3', 'F', 'H', 'Y12', 'Y13'] as Tier[]) {
     it(`${tier}: lists only sub-topics with questions at that tier`, () => {
-      for (const [, subs] of subtopicsByStrand(tier)) {
+      for (const [, subs] of subtopicsByStrand(tier, DEFAULT_OPTIONS.levels)) {
         for (const st of subs) expect(eligibleTemplates(TEMPLATES, { ...DEFAULT_OPTIONS, tier, subtopics: [st] }).length, `${tier} ${st}`).toBeGreaterThan(0);
       }
     });
@@ -122,8 +122,8 @@ describe('renamed sub-topics', () => {
 });
 
 describe('topic dropdowns', () => {
-  const alg = [...subtopicsByStrand('F').get('Algebra')!];
-  const num = [...subtopicsByStrand('F').get('Number')!];
+  const alg = [...subtopicsByStrand('F', DEFAULT_OPTIONS.levels).get('Algebra')!];
+  const num = [...subtopicsByStrand('F', DEFAULT_OPTIONS.levels).get('Number')!];
   const ids = (o: typeof DEFAULT_OPTIONS) => new Set(eligibleTemplates(TEMPLATES, o).map((t) => t.subtopic));
 
   it('ticking one sub-topic from nothing chooses just that sub-topic', () => {

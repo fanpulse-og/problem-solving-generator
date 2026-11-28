@@ -191,6 +191,12 @@ const GOLDEN: [code: string, answers: string[], working: string][] = [
   ['geom-surface-area.foundational.F.c.p0', ['378 cm²'], '2 × (15 × 8 + 15 × 3 + 8 × 3) = 2 × 189'],
   ['geom-surface-area.core.F.c.p0', ['792 cm²'], '2π × 6² + 2π × 6 × 15 = 252π = 791.7'],
   ['stats-stem-leaf.foundational.F.nc.p0', ['67 pages', '24 pages'], '13 values, the 7th is 67; 80 − 56'],
+  // Skill drills (hand-verified)
+  ['skill-fractions.skill.F.nc.p0', ['$1\\frac{19}{40}$', '$\\frac{41}{45}$', '$2\\frac{31}{40}$', '$5\\frac{5}{8}$'], '59/40; 81/45 − 40/45; 37/12 × 9/10 = 111/40; 15/4 × 3/2 = 45/8'],
+  ['skill-factorise.skill.H.nc.p0', ['$2(2x + 3)$', '$9x(x - 1)$', '$(x - 3)(x + 8)$', '$(2x - 5)(x + 6)$'], '2x² + 12x − 5x − 30'],
+  ['skill-solve-quadratics.skill.H.nc.p0', ['$x = 4$ or $x = 3$', '$x = 3$ or $x = -5$', '$x = 0$ or $x = -5$', '$x = \\frac{9}{2}$ or $x = 4$'], '(2x − 9)(x − 4) = 0'],
+  ['skill-averages.skill.F.nc.p0', ['9.6', '8', '8', '16'], '96 ÷ 10; sorted 3 … 8, 8 … 19'],
+  ['skill-trig-ratios.skill.F.c.p0', ['6.4 cm', '5.3 cm', '16.1 cm', '46.6°'], '9 sin 45°; 17 cos 72°; 13 tan 51°; tan⁻¹(18/17)'],
 ];
 
 describe('golden questions (hand-verified)', () => {

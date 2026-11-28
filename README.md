@@ -8,7 +8,7 @@ mark schemes.
   (Y12 and Y13, each split into Pure, Mechanics and Statistics) — to open the builder
   there, or get an instant worksheet. The header has a Tuition button that opens an email enquiry.
 - **Build:** choose a tier (KS3, GCSE Foundation, GCSE Higher, Year 12, Year 13), topics, difficulty
-  (Practice / Apply / Extend), question style, calculator or non-calculator,
+  (Skill / Practice / Apply / Extend; Skill is opt-in), calculator or non-calculator,
   and how many questions you want. Any question can be regenerated or shared as a link.
   Topics follow the Edexcel Foundation/Higher specification and the KS3 programme of
   study (see [docs/TIERS.md](docs/TIERS.md)).
@@ -17,7 +17,7 @@ mark schemes.
   A answer, Space next step, R reset.
 - **Question bank:** browse or search every question type, preview one with its mark
   scheme, and add it to your set.
-- **Worksheet:** a printable A4 sheet with Practice → Apply → Extend questions, an
+- **Worksheet:** a printable A4 sheet with Skill → Practice → Apply → Extend questions, an
   optional worked example, and an answer sheet with mark schemes on a new page. It
   shows how many pages it will print, and you can remove questions or set a page limit.
   Use your browser's Print → Save as PDF.

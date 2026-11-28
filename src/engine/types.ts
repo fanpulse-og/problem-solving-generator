@@ -1,7 +1,7 @@
 import type { Rng } from './rng';
 
 export type Tier = 'KS3' | 'F' | 'H' | 'Y12' | 'Y13';
-export type Level = 'foundational' | 'core' | 'stretch';
+export type Level = 'skill' | 'foundational' | 'core' | 'stretch';
 export type Calc = 'non-calc' | 'calc';
 export type CalcSupport = Calc | 'either';
 
@@ -18,6 +18,8 @@ export const isALevel = (tier: Tier) => tier === 'Y12' || tier === 'Y13';
 
 /** The ids are in share links, so they never change; only the names shown to people do. */
 export const LEVELS: { id: Level; label: string }[] = [
+  // Skill: short drills on one technique (parts a to d), before any problem solving. Opt-in.
+  { id: 'skill', label: 'Skill' },
   { id: 'foundational', label: 'Practice' },
   { id: 'core', label: 'Apply' },
   { id: 'stretch', label: 'Extend' },
@@ -46,6 +48,7 @@ export const STYLES = {
   'geometry-chain': 'Geometry chain',
   measures: 'Real-world measures',
   data: 'Interpret data',
+  skill: 'Skill drill',
 } as const;
 export type StyleId = keyof typeof STYLES;
 
@@ -224,7 +227,8 @@ export interface PartAnswer {
 export interface GenCtx {
   rng: Rng;
   tier: Tier;
-  level: Level;
+  /** Problem templates read the level; skill templates offer only 'skill' and need not. */
+  level: Exclude<Level, 'skill'>;
   calc: Calc;
 }
 
@@ -282,6 +286,9 @@ export interface Question {
   marks: number;
   key: string;
 }
+
+/** A skill drill: a template that offers only the Skill level. Kept out of mock papers. */
+export const isSkill = (t: Pick<Template, 'levels'>) => t.levels.length === 1 && t.levels[0] === 'skill';
 
 /** The levels a template offers at this tier. */
 export function levelsFor(t: Template, tier: Tier): Level[] {

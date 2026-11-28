@@ -120,7 +120,7 @@ describe('sets', () => {
         const keys = set.map((q) => q.key);
         expect(new Set(keys).size).toBe(keys.length);
         // ordered foundational -> core -> stretch
-        const order = { foundational: 0, core: 1, stretch: 2 } as const;
+        const order = { skill: 0, foundational: 1, core: 2, stretch: 3 } as const;
         for (let i = 1; i < set.length; i++) expect(order[set[i].level]).toBeGreaterThanOrEqual(order[set[i - 1].level]);
       }
     }

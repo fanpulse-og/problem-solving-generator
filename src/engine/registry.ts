@@ -1,4 +1,4 @@
-import type { Template, Tier } from './types';
+import { levelsFor, type Level, type Template, type Tier } from './types';
 
 // Every template file in src/templates is picked up automatically:
 // add a file with a default-exported template and it appears in the app.
@@ -22,11 +22,13 @@ export function templateById(id: string): Template | undefined {
   return TEMPLATES.find((t) => t.id === id);
 }
 
-/** Sub-topics in each strand; with a tier, only those offered at that tier. */
-export function subtopicsByStrand(tier?: Tier): Map<string, string[]> {
+/** Sub-topics in each strand; with a tier, only those offered at that tier (and, with levels, at those levels). */
+export function subtopicsByStrand(tier?: Tier, levels?: Level[]): Map<string, string[]> {
   const m = new Map<string, string[]>();
   for (const t of TEMPLATES) {
     if (tier && !t.tiers.includes(tier)) continue;
+    // With levels, only sub-topics that have questions at one of them (e.g. skill-only topics need Skill ticked).
+    if (tier && levels && levels.length && !levelsFor(t, tier).some((l) => levels.includes(l))) continue;
     const list = m.get(t.strand) ?? [];
     if (!list.includes(t.subtopic)) list.push(t.subtopic);
     m.set(t.strand, list);

@@ -41,7 +41,7 @@ export function buildQuestion(t: Template, level: Level, tier: Tier, calc: Calc,
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const rng = new Rng(`${code}#${attempt}`);
     try {
-      const vars = t.generate({ rng, level, tier, calc });
+      const vars = t.generate({ rng, level: level as Exclude<Level, 'skill'>, tier, calc });
       const problems = t.validate(vars);
       if (problems.length) {
         lastReason = problems.join('; ');

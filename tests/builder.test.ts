@@ -4,7 +4,7 @@ import { TEMPLATES } from '../src/engine/registry';
 import { DEFAULT_OPTIONS } from '../src/state';
 import type { Tier } from '../src/engine/types';
 
-const levelIndex = { foundational: 0, core: 1, stretch: 2 } as const;
+const levelIndex = { skill: 0, foundational: 1, core: 2, stretch: 3 } as const;
 const inLevelOrder = (qs: { level: keyof typeof levelIndex }[]) => qs.every((q, i) => i === 0 || levelIndex[qs[i - 1].level] <= levelIndex[q.level]);
 
 describe('editing a set', () => {
@@ -47,7 +47,7 @@ describe('editing a set', () => {
       const before = { f: set.filter((q) => q.level === 'foundational').length, c: set.filter((q) => q.level === 'core').length, s: set.filter((q) => q.level === 'stretch').length };
       const q = addOne(TEMPLATES, DEFAULT_OPTIONS, set, `add${i}`)!;
       expect(set.map((x) => x.key)).not.toContain(q.key);
-      const counts = { foundational: before.f, core: before.c, stretch: before.s };
+      const counts = { skill: 0, foundational: before.f, core: before.c, stretch: before.s };
       expect(counts[q.level]).toBe(Math.min(before.f, before.c, before.s));
       set = [...set, q];
     }

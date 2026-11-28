@@ -55,7 +55,8 @@ export function withTier(o: SetOptions, tier: Tier): SetOptions {
 
 export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: Props) {
   // Only the sub-topics taught at this tier (Edexcel Foundation / Higher content, KS3 programme of study).
-  const subs = useMemo(() => subtopicsByStrand(o.tier), [o.tier]);
+  const hasSkills = TEMPLATES.some((t) => t.tiers.includes(o.tier) && t.levels.includes('skill'));
+  const subs = useMemo(() => subtopicsByStrand(o.tier, o.levels), [o.tier, o.levels]);
   // Strands start open when something in them is chosen.
   const [open, setOpen] = useState<Set<string>>(() => new Set(o.strands));
   const matching = eligibleTemplates(TEMPLATES, o).length;
@@ -127,7 +128,8 @@ export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: 
 
       <fieldset>
         <legend>Difficulty</legend>
-        {LEVELS.map((l) => (
+        {/* Skill drills exist only for some tiers; hide the box where there are none. */}
+        {LEVELS.filter((l) => l.id !== 'skill' || hasSkills || o.levels.includes('skill')).map((l) => (
           <label key={l.id} className="check">
             <input type="checkbox" checked={o.levels.includes(l.id)} onChange={() => onChange({ ...o, levels: toggle<Level>(o.levels, l.id) })} />
             {l.label}

@@ -1,13 +1,13 @@
 # Question quality report
 
-Generated 2026-11-14 by `scripts/quality-report.ts` with about 2000 seeds per template (326895 questions).
+Generated 2026-11-26 by `scripts/quality-report.ts` with about 2000 seeds per template (376921 questions).
 
 - **(a) Untidy answer:** a number with more decimal places than the question asks for, a “…”, or a fraction with a denominator over 1000.
 - **(b) Non-calc too heavy:** non-calculator questions only. The mark-scheme working multiplies or divides numbers whose significant digits multiply to more than 6 (3-digit × 2-digit is the most allowed; a 1-digit divisor is always fine), or uses a number with more than 6 significant digits.
 - **(c) Marks wrong:** the mark-scheme steps do not match the marks shown, or an answer is missing.
 - **(d) Throws:** the generator could not make a question.
 
-**0 of 163 templates flagged.**
+**0 of 188 templates flagged.**
 
 | Template | Seeds | (a) Untidy answer | (b) Non-calc too heavy | (c) Marks wrong | (d) Throws | First example |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -97,6 +97,31 @@ Generated 2026-11-14 by `scripts/quality-report.ts` with about 2000 seeds per te
 | ratio-reverse-percentage | 2016 | 0 | 0 | 0 | 0 | OK |
 | ratio-speed-journey | 2016 | 0 | 0 | 0 | 0 | OK |
 | ratio-three-part | 2016 | 0 | 0 | 0 | 0 | OK |
+| skill-angle-facts | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-averages | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-circles | 2001 | 0 | – | 0 | 0 | OK |
+| skill-expand | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-expand-double | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-factorise | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-fdp | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-fractions | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-index-laws | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-nth-term | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-order-of-operations | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-percentages | 2004 | 0 | 0 | 0 | 0 | OK |
+| skill-prime-factors | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-probability | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-pythagoras | 2001 | 0 | – | 0 | 0 | OK |
+| skill-ratio | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-rearrange | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-rounding | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-simplify | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-solve-linear | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-solve-quadratics | 2000 | 0 | 0 | 0 | 0 | OK |
+| skill-speed | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-standard-form | 2000 | 0 | 0 | 0 | 0 | OK |
+| skill-substitution | 2001 | 0 | 0 | 0 | 0 | OK |
+| skill-trig-ratios | 2001 | 0 | – | 0 | 0 | OK |
 | stats-capture-recapture | 2004 | 0 | 0 | 0 | 0 | OK |
 | stats-combined-mean | 2016 | 0 | 0 | 0 | 0 | OK |
 | stats-cumulative-frequency | 2004 | 0 | 0 | 0 | 0 | OK |

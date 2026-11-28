@@ -3714,6 +3714,21 @@ CHECKS = {
 }
 
 
+def _load_skill_checks():
+    """Skill drills live in their own file; load it by path (python -I leaves the script folder off sys.path)."""
+    import importlib.util
+    import os
+
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crosscheck_skills.py")
+    spec = importlib.util.spec_from_file_location("crosscheck_skills", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.SKILL_CHECKS
+
+
+CHECKS.update(_load_skill_checks())
+
+
 def main(path):
     total, failed, unknown = 0, 0, set()
     per = {}

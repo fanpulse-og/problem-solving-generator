@@ -50,6 +50,21 @@ Start from [`src/templates/_skeleton.ts`](../src/templates/_skeleton.ts).
 - Edexcel style has no full stop after a line ending in a number. `sentence(s)` handles it.
 - Names come from `names(rng, n)`. Contexts belong in `src/contexts/scenarios.ts`, so one template can be reskinned many ways.
 
+## Skill drills
+
+Skill drills (`src/templates/skills/`) are short practice on one technique: four
+parts, a) to d), getting harder, offered only at the opt-in **Skill** level and
+kept out of mock papers. Write one with `defineSkill` (`src/engine/skill.ts`):
+describe a single item (`item`, `prompt`, `answer`, `steps`, `check`, `key`) and
+the helper builds the four-part question. `setup` makes data the parts share
+(a list of numbers, a bag of counters). Items are retried one at a time, so an
+`ensure` in one part doesn't restart the whole drill. For algebra, check answers
+with `sameExpression` (`src/engine/evaluate.ts`), which compares two expressions
+at several values. Add a Python solution to `scripts/crosscheck_skills.py`.
+
+The drills are written from scratch. Don't copy questions from other websites or
+books: their worksheets are copyright, and this site is public.
+
 ## Checking your template
 
 ```bash
