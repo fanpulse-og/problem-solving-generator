@@ -5,6 +5,7 @@ import { TEMPLATES } from '../engine/registry';
 import { freshSeed } from '../engine/rng';
 import { LEVELS, STRANDS, TIERS, levelsFor, type Calc, type Level, type Question, type Template, type Tier } from '../engine/types';
 import { ClearSet, type Clear } from '../components/ClearSet';
+import { radio, radioKeys } from '../components/radioKeys';
 
 interface Props {
   tier: Tier;
@@ -39,17 +40,17 @@ function Preview({ t, tier, onAdd }: { t: Template; tier: Tier; onAdd: (q: Quest
   return (
     <div className="bank-preview">
       <div className="bank-preview-tools">
-        <div className="seg" role="radiogroup" aria-label="Level">
+        <div className="seg" role="radiogroup" aria-label="Level" onKeyDown={radioKeys}>
           {LEVELS.filter((l) => levels.includes(l.id)).map((l) => (
-            <button key={l.id} type="button" role="radio" aria-checked={level === l.id} className={level === l.id ? 'on' : ''} onClick={() => { setLevel(l.id); setAdded(false); }}>
+            <button key={l.id} type="button" {...radio(level === l.id)} onClick={() => { setLevel(l.id); setAdded(false); }}>
               {l.label}
             </button>
           ))}
         </div>
         {t.calculator === 'either' && (
-          <div className="seg" role="radiogroup" aria-label="Calculator">
+          <div className="seg" role="radiogroup" aria-label="Calculator" onKeyDown={radioKeys}>
             {(['calc', 'non-calc'] as const).map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={calc === c} className={calc === c ? 'on' : ''} onClick={() => { setCalc(c); setAdded(false); }}>
+              <button key={c} type="button" {...radio(calc === c)} onClick={() => { setCalc(c); setAdded(false); }}>
                 {c === 'calc' ? 'Calculator' : 'Non-calculator'}
               </button>
             ))}
@@ -120,9 +121,9 @@ export function BankView({ tier: startTier, count, clear, onAdd, onOpen }: Props
         </div>
       </div>
       {!searching && (
-        <div className="seg bank-tiers" role="radiogroup" aria-label="Year group">
+        <div className="seg bank-tiers" role="radiogroup" aria-label="Year group" onKeyDown={radioKeys}>
           {TIERS.map((t) => (
-            <button key={t.id} type="button" role="radio" aria-checked={tier === t.id} className={tier === t.id ? 'on' : ''} onClick={() => { setTier(t.id); setOpen(null); }}>
+            <button key={t.id} type="button" {...radio(tier === t.id)} onClick={() => { setTier(t.id); setOpen(null); }}>
               {t.label}
             </button>
           ))}

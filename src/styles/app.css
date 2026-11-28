@@ -9,7 +9,10 @@
   --accent: #2563eb;
   --brand-ink: #ffffff;
   --brand-soft: #eff4ff;
-  --focus: #f2a900;
+  /* Amber dark enough to show against white and the navy bar alike (3:1 or more on both). */
+  --focus: #c26a00;
+  /* Borders of text boxes and selects: darker than --line, so the boxes can be seen (3:1). */
+  --field: #7b8798;
   --mark: #b3261e;
   --hand: #1f3f8f;
   --found: #2e7d4f;
@@ -39,8 +42,22 @@ body {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
+}
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+}
+input[type='number'],
+select {
+  padding: 0.35rem 0.45rem;
 }
 
 :focus-visible {
@@ -309,6 +326,9 @@ button.big {
 }
 .seg.tiers button {
   grid-column: span 2;
+  /* "Foundation" in bold only just fits a third of the sidebar. */
+  padding-left: 0.2rem;
+  padding-right: 0.2rem;
 }
 .seg.tiers button:nth-child(n + 4) {
   grid-column: span 3;
@@ -415,7 +435,7 @@ button.link {
 #count {
   width: 6rem;
   padding: 0.4rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 6px;
 }
 
@@ -433,9 +453,11 @@ button.link {
   text-align: center;
   color: var(--ink-soft);
 }
+.empty h1,
 .empty h2 {
   color: var(--ink);
   margin-top: 0;
+  font-size: 1.5rem;
 }
 .qcard-outer {
   --accent: var(--line);
@@ -580,6 +602,8 @@ details.more .menu > * {
 }
 .qpart-body {
   flex: 1;
+  /* Without this a wide diagram stretches the part past the edge of a phone screen. */
+  min-width: 0;
 }
 .qmarks {
   text-align: right;
@@ -841,7 +865,7 @@ details.more .menu > * {
 }
 .worksheet-tools select {
   padding: 0.35rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 6px;
   max-width: 100%;
 }
@@ -901,7 +925,7 @@ details.more .menu > * {
 }
 .worksheet-tools input:not([type='checkbox']) {
   padding: 0.4rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 6px;
   min-width: 16rem;
 }
@@ -1057,7 +1081,7 @@ button.add-one {
   flex: 1;
   min-width: 0;
   padding: 0.4rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 6px;
   font: inherit;
 }
@@ -1208,7 +1232,7 @@ a.cta:hover {
   border-top: 5px solid var(--tone);
 }
 .level.ks3 {
-  --tone: #0d9488;
+  --tone: #0f766e;
 }
 .level.gcse {
   --tone: #2563eb;
@@ -1472,7 +1496,7 @@ a.cta:hover {
 .bank-search {
   flex: 1 1 16rem;
   padding: 0.55rem 0.75rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 6px;
 }
 .bank-set {
@@ -1498,11 +1522,31 @@ details.bank-strand {
 }
 details.bank-strand > summary {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  align-items: center;
+  gap: 0.6rem;
   padding: 0.65rem 0.9rem;
   font-weight: 650;
   cursor: pointer;
+}
+/* A chevron, as on the builder's topic lists: display:flex hides the browser's own marker. */
+details.bank-strand > summary::before {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid var(--ink-soft);
+  border-bottom: 2px solid var(--ink-soft);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+  flex: none;
+}
+details.bank-strand[open] > summary::before {
+  transform: rotate(45deg);
+}
+details.bank-strand > summary::-webkit-details-marker {
+  display: none;
+}
+details.bank-strand > summary .bank-count {
+  margin-left: auto;
 }
 .bank-count {
   color: var(--ink-soft);
@@ -1588,7 +1632,7 @@ dialog.report-dialog::backdrop {
   width: 100%;
   margin-top: 0.25rem;
   padding: 0.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 6px;
   font: inherit;
   font-weight: 400;
@@ -1761,7 +1805,7 @@ dialog.report-dialog::backdrop {
 .practice-part input {
   width: min(100%, 16rem);
   padding: 0.45rem 0.6rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 6px;
   font-size: 1rem;
 }
@@ -1806,7 +1850,8 @@ dialog.report-dialog::backdrop {
   border-radius: var(--radius);
   background: var(--paper);
 }
-.practice-summary h2 {
+.practice-summary h1 {
+  font-size: 1.5rem;
   margin-top: 0;
 }
 @media (max-width: 560px) {
@@ -1833,4 +1878,94 @@ dialog.report-dialog::backdrop {
   .narrow-only {
     display: inline;
   }
+}
+
+/* The × on a worksheet question sits in the top corner: keep the first line of text clear of it. */
+@media screen {
+  .sheet .sheet-q:has(> .sheet-remove) > .question {
+    padding-right: 2rem;
+  }
+}
+
+/* Phones: an A4 sheet's margins would leave a narrow column, so the preview uses small ones (print is unchanged). */
+@media screen and (max-width: 560px) {
+  .worksheet-wrap {
+    padding: 0.75rem;
+  }
+  .sheet {
+    padding: 1.25rem 1rem;
+  }
+  .sheet-name .line {
+    width: auto;
+    flex: 1;
+  }
+  .worksheet-tools .tool-row > label:not(.check) {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .worksheet-tools input:not([type='checkbox']) {
+    min-width: 0;
+    width: 100%;
+    min-height: 40px;
+  }
+  .answers-only .answer-list {
+    columns: 1;
+  }
+  .practice .board-bar button {
+    white-space: nowrap;
+  }
+}
+
+/* Touch screens: controls at least 40px tall, so they are easy to hit with a finger. */
+@media (pointer: coarse), (max-width: 560px) {
+  .topbar .tab,
+  a.tuition,
+  a.coffee,
+  .qactions button,
+  .board-bar button,
+  .qactions summary,
+  .saved-actions button,
+  .seg button,
+  .chips button,
+  .bank-preview-tools button,
+  details.strand > summary,
+  details.bank-strand > summary,
+  details > summary,
+  .worksheet-tools select,
+  .timer select,
+  .practice-start select,
+  .target-row input[type='number'],
+  .save-row input,
+  .save-row button {
+    min-height: 40px;
+  }
+  a.coffee {
+    min-width: 40px;
+    justify-content: center;
+  }
+  .topbar .tab {
+    display: inline-flex;
+    align-items: center;
+  }
+  .qactions summary {
+    display: inline-flex;
+    align-items: center;
+  }
+  .check {
+    padding: 0.4rem 0;
+  }
+  .sheet-remove {
+    width: 2.5rem;
+    height: 2.5rem;
+    top: -0.5rem;
+  }
+  .sheet .sheet-q:has(> .sheet-remove) > .question {
+    padding-right: 2.6rem;
+  }
+}
+
+/* Builder: a few words on what each difficulty means. */
+.level-hint {
+  color: var(--ink-soft);
+  font-size: 0.82rem;
 }

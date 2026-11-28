@@ -53,7 +53,7 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
   if (!q || !p) {
     return (
       <div className="empty practice-empty">
-        <h2>Practise with instant marking</h2>
+        <h1>Practise with instant marking</h1>
         <p>Answer one question at a time. Your answer is checked, then you see the worked solution.</p>
         <div className="practice-start">
           <label>
@@ -103,9 +103,9 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
     return (
       <div className="practice">
         <div className="practice-summary">
-          <h2>
+          <h1>
             You got {right} of {all.length} parts right
-          </h2>
+          </h1>
           {weak.length === 0 ? (
             <p>Every part correct. Try a harder level, or a different topic.</p>
           ) : (
@@ -138,12 +138,14 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
 
   return (
     <div className="practice">
+      <h1 className="sr-only">Practice</h1>
       <div className="board-bar">
         <button type="button" onClick={() => setIndex(index - 1)} disabled={index === 0} aria-label="Previous question">
           ← Previous
         </button>
         <span className="board-count" aria-live="polite">
-          Question {index + 1} of {questions.length} · {right} of {answered} right so far
+          Question {index + 1} of {questions.length}
+          {answered > 0 && ` · ${right} of ${answered} right so far`}
         </span>
         {index < questions.length - 1 ? (
           <button type="button" className={settled ? 'primary' : ''} onClick={() => setIndex(index + 1)} aria-label="Next question">

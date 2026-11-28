@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { radio, radioKeys } from './radioKeys';
 import { eligibleTemplates, type SetOptions } from '../engine/generate';
 import { TEMPLATES, subtopicsByStrand } from '../engine/registry';
 import { LEVELS, STRANDS, TIERS, isALevel, type Level, type Strand, type Tier } from '../engine/types';
@@ -53,6 +54,48 @@ export function withTier(o: SetOptions, tier: Tier): SetOptions {
   return { ...o, tier, strands, subtopics: o.subtopics.filter((x) => offered.includes(x)), calc: isALevel(tier) ? 'any' : o.calc };
 }
 
+/** What each difficulty means, for someone choosing for the first time. */
+const LEVEL_HINTS: Record<Level, string> = {
+  skill: 'drills on one method',
+  foundational: 'guided, step by step',
+  core: 'exam-style problem',
+  stretch: 'harder, less familiar',
+};
+
+/**
+ * A number box that lets you type freely: clearing it and typing 20 gives 20,
+ * where clamping on every key would turn the empty box into the minimum first.
+ * Values in range apply at once; anything else is pulled into range when you leave the box.
+ */
+function NumberField({ label, min, max, value, disabled, onChange }: { label: string; min: number; max: number; value: number; disabled: boolean; onChange: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const settle = () => {
+    const n = Math.round(Number(text));
+    const fixed = text.trim() === '' || !Number.isFinite(n) ? value : Math.max(min, Math.min(max, n));
+    setText(String(fixed));
+    if (fixed !== value) onChange(fixed);
+  };
+  return (
+    <input
+      aria-label={label}
+      type="number"
+      inputMode="numeric"
+      min={min}
+      max={max}
+      value={text}
+      disabled={disabled}
+      onChange={(e) => {
+        setText(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value !== '' && Number.isInteger(n) && n >= min && n <= max) onChange(n);
+      }}
+      onBlur={settle}
+      onKeyDown={(e) => e.key === 'Enter' && settle()}
+    />
+  );
+}
+
 export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: Props) {
   // Only the sub-topics taught at this tier (Edexcel Foundation / Higher content, KS3 programme of study).
   const hasSkills = TEMPLATES.some((t) => t.tiers.includes(o.tier) && t.levels.includes('skill'));
@@ -71,9 +114,9 @@ export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: 
     >
       <fieldset>
         <legend>Key stage / tier</legend>
-        <div className="seg tiers" role="radiogroup" aria-label="Key stage or tier">
+        <div className="seg tiers" role="radiogroup" aria-label="Key stage or tier" onKeyDown={radioKeys}>
           {TIERS.map((t) => (
-            <button type="button" key={t.id} role="radio" aria-checked={o.tier === t.id} className={o.tier === t.id ? 'on' : ''} onClick={() => onChange(withTier(o, t.id))}>
+            <button type="button" key={t.id} {...radio(o.tier === t.id)} onClick={() => onChange(withTier(o, t.id))}>
               {t.label}
             </button>
           ))}
@@ -132,7 +175,9 @@ export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: 
         {LEVELS.filter((l) => l.id !== 'skill' || hasSkills || o.levels.includes('skill')).map((l) => (
           <label key={l.id} className="check">
             <input type="checkbox" checked={o.levels.includes(l.id)} onChange={() => onChange({ ...o, levels: toggle<Level>(o.levels, l.id) })} />
-            {l.label}
+            <span>
+              {l.label} <span className="level-hint">{LEVEL_HINTS[l.id]}</span>
+            </span>
           </label>
         ))}
       </fieldset>
@@ -140,7 +185,7 @@ export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: 
       {!isALevel(o.tier) && (
       <fieldset>
         <legend>Calculator</legend>
-        <div className="seg" role="radiogroup" aria-label="Calculator">
+        <div className="seg" role="radiogroup" aria-label="Calculator" onKeyDown={radioKeys}>
           {(
             [
               ['any', 'Either'],
@@ -148,7 +193,7 @@ export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: 
               ['calc', 'Calculator'],
             ] as const
           ).map(([id, label]) => (
-            <button type="button" key={id} role="radio" aria-checked={o.calc === id} className={o.calc === id ? 'on' : ''} onClick={() => onChange({ ...o, calc: id })}>
+            <button type="button" key={id} {...radio(o.calc === id)} onClick={() => onChange({ ...o, calc: id })}>
               {label}
             </button>
           ))}
@@ -163,30 +208,14 @@ export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: 
             <input type="radio" name="target" checked={o.target !== 'marks'} onChange={() => onChange({ ...o, target: 'count' })} />
             Number of questions
           </label>
-          <input
-            aria-label="Number of questions"
-            type="number"
-            min={1}
-            max={30}
-            value={o.count}
-            disabled={o.target === 'marks'}
-            onChange={(e) => onChange({ ...o, count: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })}
-          />
+          <NumberField label="Number of questions" min={1} max={30} value={o.count} disabled={o.target === 'marks'} onChange={(count) => onChange({ ...o, count })} />
         </div>
         <div className="target-row">
           <label className="check">
             <input type="radio" name="target" checked={o.target === 'marks'} onChange={() => onChange({ ...o, target: 'marks' })} />
             About this many marks
           </label>
-          <input
-            aria-label="Total marks"
-            type="number"
-            min={5}
-            max={120}
-            value={o.marks ?? 30}
-            disabled={o.target !== 'marks'}
-            onChange={(e) => onChange({ ...o, marks: Math.max(5, Math.min(120, Number(e.target.value) || 5)) })}
-          />
+          <NumberField label="Total marks" min={5} max={120} value={o.marks ?? 30} disabled={o.target !== 'marks'} onChange={(marks) => onChange({ ...o, marks })} />
         </div>
       </fieldset>
 
@@ -194,7 +223,11 @@ export function Controls({ options: o, onChange, onGenerate, lockedCount = 0 }: 
         {lockedCount ? `Generate (keeping ${lockedCount} locked)` : 'Generate questions'}
       </button>
       <p className="hint" aria-live="polite">
-        {matching === 0 || o.levels.length === 0 ? 'No templates match these choices yet.' : `${matching} question type${matching === 1 ? '' : 's'} match.`}
+        {o.levels.length === 0
+          ? 'Tick at least one difficulty to generate.'
+          : matching === 0
+            ? 'No questions match these choices yet. Try more topics or another calculator setting.'
+            : `${matching} question type${matching === 1 ? '' : 's'} match.`}
       </p>
     </form>
   );

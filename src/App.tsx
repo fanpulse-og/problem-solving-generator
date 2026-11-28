@@ -153,6 +153,10 @@ export default function App() {
         [next[i], next[j]] = [next[j], next[i]];
         return next;
       }),
+    insert: (q: Question, at: number, wasLocked: boolean) => {
+      setQuestions((qs) => [...qs.slice(0, at), q, ...qs.slice(at)]);
+      if (wasLocked) setLocked((l) => new Set(l).add(q.code));
+    },
     addOne: () => {
       const q = addOne(TEMPLATES, options, questions);
       if (!q) return;
@@ -322,7 +326,7 @@ export default function App() {
           />
         )}
         {view === 'bank' && <BankView tier={options.tier} count={questions.length} clear={clear} onAdd={(q) => setQuestions((qs) => [...qs, q])} onOpen={(v) => { setView(v); window.scrollTo(0, 0); }} />}
-        {view === 'board' && <BoardView questions={questions} index={index} onIndex={setIndex} onRegenerate={regen} />}
+        {view === 'board' && <BoardView questions={questions} index={index} onIndex={setIndex} onRegenerate={regen} onBuild={() => setView('build')} />}
         {view === 'worksheet' && (
           <WorksheetView
             questions={questions}
@@ -344,6 +348,7 @@ export default function App() {
               if (t) setExample(exampleFor(t, questions));
             }}
             onNewExample={() => setExample(example ? exampleFor(example.template, questions) : defaultExample(questions, TEMPLATES))}
+            onBuild={() => setView('build')}
           />
         )}
         {view === 'practice' && (

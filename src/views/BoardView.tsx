@@ -8,6 +8,8 @@ interface Props {
   index: number;
   onIndex: (i: number) => void;
   onRegenerate: (i: number) => void;
+  /** Go to the Build tab, from the empty board. */
+  onBuild: () => void;
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -65,7 +67,7 @@ function Timer() {
 }
 
 /** One question at a time for the projector. Keys: ← → questions, A answer, Space next step, R reset, F full screen. */
-export function BoardView({ questions, index, onIndex, onRegenerate }: Props) {
+export function BoardView({ questions, index, onIndex, onRegenerate, onBuild }: Props) {
   const q = questions[index];
   const [showAnswer, setShowAnswer] = useState(false);
   const [steps, setSteps] = useState(0);
@@ -112,14 +114,18 @@ export function BoardView({ questions, index, onIndex, onRegenerate }: Props) {
   if (!q) {
     return (
       <div className="empty board-empty">
-        <h2>No questions yet</h2>
-        <p>Generate a set on the Build tab first.</p>
+        <h1>No questions on the board yet</h1>
+        <p>The board shows a set one question at a time, for the projector. Make a set first.</p>
+        <button type="button" className="primary" onClick={onBuild}>
+          Build a set
+        </button>
       </div>
     );
   }
 
   return (
     <div className="board" ref={board}>
+      <h1 className="sr-only">Board</h1>
       <div className="board-tools">
         <Timer />
         {canFull && (

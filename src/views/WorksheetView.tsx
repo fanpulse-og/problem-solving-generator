@@ -17,6 +17,8 @@ interface Props {
   onQuestions: (qs: Question[]) => void;
   onExampleTemplate: (templateId: string) => void;
   onNewExample: () => void;
+  /** Go to the Build tab, from the empty worksheet. */
+  onBuild: () => void;
 }
 
 interface Section {
@@ -152,7 +154,7 @@ const timeAllowed = (minutes: number) => [Math.floor(minutes / 60) ? plural(Math
  * no working space, and an answer sheet on a new page. In paper mode the
  * non-calculator questions come first, each section still in stages.
  */
-export function WorksheetView({ questions, example, title, sheet, onTitle, onSheet, onQuestions, onExampleTemplate, onNewExample }: Props) {
+export function WorksheetView({ questions, example, title, sheet, onTitle, onSheet, onQuestions, onExampleTemplate, onNewExample, onBuild }: Props) {
   const measureQ = useRef<HTMLDivElement>(null);
   const measureA = useRef<HTMLDivElement>(null);
   const [blocks, setBlocks] = useState<{ q: (PageBlock & { question?: string })[]; a: PageBlock[] }>({ q: [], a: [] });
@@ -216,9 +218,13 @@ export function WorksheetView({ questions, example, title, sheet, onTitle, onShe
   if (questions.length === 0) {
     return (
       <div className="empty">
-        <h2>No questions yet</h2>
-        <p>Generate a set on the Build tab first.</p>
-        {undoBar}
+        <h1>No questions on the worksheet yet</h1>
+        <p>A worksheet prints your set with an answer sheet. Make a set first, or pick an instant worksheet on the home page.</p>
+        {undoBar ?? (
+          <button type="button" className="primary" onClick={onBuild}>
+            Build a set
+          </button>
+        )}
       </div>
     );
   }

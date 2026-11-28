@@ -76,10 +76,36 @@
   }
   /* Printing from another view: show only the main content. */
   .view-build .sidebar,
+  .view-build .options-toggle,
+  .view-build .set-head,
   .view-build .qactions,
+  .view-build .add-one,
+  .view-board .board-tools,
   .view-board .board-bar,
   .view-board .board-actions,
-  .view-board .keys {
+  .view-board .keys,
+  .undo-bar,
+  .loading {
     display: none !important;
+  }
+  /* Question cards printed from Build: one full-width column of whole, flat cards. */
+  .view-build .builder {
+    display: block;
+    padding: 0;
+  }
+  .qcard-outer {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  /* A paragraph that does break across pages leaves at least three lines on each side. */
+  .qline,
+  .scheme-step {
+    orphans: 3;
+    widows: 3;
+  }
+  .answer-block h3,
+  .scheme-label,
+  .worked h2 {
+    break-after: avoid;
   }
 }

@@ -13,6 +13,8 @@ interface Edit {
   remove: (i: number) => void;
   move: (i: number, by: -1 | 1) => void;
   addOne: () => void;
+  /** Put a deleted question back where it was. */
+  insert: (q: Question, at: number, locked: boolean) => void;
 }
 interface Saved {
   list: SavedSet[];
@@ -41,6 +43,25 @@ export function BuilderView({ options, questions, locked, edit, saved, onOptions
   const [copied, setCopied] = useState<string | null>(null);
   const marks = questions.reduce((s, q) => s + q.marks, 0);
   const nLocked = questions.filter((q) => locked.has(q.code)).length;
+  const codes = questions.map((q) => q.code).join();
+
+  // The last deleted question, offered back until the set changes in some other way.
+  const [deleted, setDeleted] = useState<{ q: Question; at: number; locked: boolean; after: string } | null>(null);
+  const restore =
+    deleted && deleted.after === codes ? (
+      <Restore
+        at={deleted.at}
+        onUndo={() => {
+          edit.insert(deleted.q, deleted.at, deleted.locked);
+          setDeleted(null);
+        }}
+      />
+    ) : null;
+  const remove = (i: number) => {
+    const q = questions[i];
+    setDeleted({ q, at: i, locked: locked.has(q.code), after: questions.filter((_, j) => j !== i).map((x) => x.code).join() });
+    edit.remove(i);
+  };
 
   // Close an open "More" menu when clicking anywhere outside it.
   useEffect(() => {
@@ -80,12 +101,14 @@ export function BuilderView({ options, questions, locked, edit, saved, onOptions
         <Controls options={options} onChange={onOptions} onGenerate={generate} lockedCount={nLocked} />
         <SavedSets saved={saved} canSave={questions.length > 0} />
       </aside>
+      <h1 className="sr-only">Build a set of questions</h1>
       <section className="results" aria-label="Generated questions" ref={results}>
         {questions.length === 0 ? (
           <div className="empty">
             <h2>Choose your options, then generate</h2>
             <p>Every question is generated fresh from a template, with a worked mark scheme. Use Board for the projector, or Worksheet to print.</p>
             {clear.canUndo && <ClearSet count={0} clear={clear} />}
+            {restore}
           </div>
         ) : (
           <>
@@ -93,7 +116,7 @@ export function BuilderView({ options, questions, locked, edit, saved, onOptions
               <p className="set-summary" aria-live="polite">
                 {questions.length} question{questions.length === 1 ? '' : 's'} · {marks} marks{nLocked ? ` · ${nLocked} locked (kept when you generate again)` : ''}
               </p>
-              <ClearSet count={questions.length} clear={clear} />
+              {restore ?? <ClearSet count={questions.length} clear={clear} />}
             </div>
             {questions.map((q, i) => {
               const isLocked = locked.has(q.code);
@@ -122,7 +145,15 @@ export function BuilderView({ options, questions, locked, edit, saved, onOptions
                     <button type="button" onClick={() => onPresent(i)}>
                       Show on board
                     </button>
-                    <details className="more">
+                    <details
+                      className="more"
+                      onKeyDown={(e) => {
+                        // Escape closes the menu and puts focus back on "More".
+                        if (e.key !== 'Escape' || !e.currentTarget.open) return;
+                        e.currentTarget.open = false;
+                        e.currentTarget.querySelector('summary')?.focus();
+                      }}
+                    >
                       <summary>More</summary>
                       <div className="menu">
                         <button type="button" onClick={() => copy(q)}>
@@ -138,7 +169,7 @@ export function BuilderView({ options, questions, locked, edit, saved, onOptions
                       <button type="button" onClick={() => edit.move(i, 1)} disabled={i === questions.length - 1} aria-label={`Move question ${i + 1} down`} title="Move down">
                         ↓
                       </button>
-                      <button type="button" className="danger" onClick={() => edit.remove(i)} aria-label={`Delete question ${i + 1}`}>
+                      <button type="button" className="danger" onClick={() => remove(i)} aria-label={`Delete question ${i + 1}`}>
                         Delete
                       </button>
                     </span>
@@ -154,6 +185,18 @@ export function BuilderView({ options, questions, locked, edit, saved, onOptions
         )}
       </section>
     </div>
+  );
+}
+
+/** "Question 3 deleted. Undo" */
+function Restore({ at, onUndo }: { at: number; onUndo: () => void }) {
+  return (
+    <span className="undo-bar" role="status">
+      Question {at + 1} deleted.{' '}
+      <button type="button" className="link" onClick={onUndo}>
+        Undo
+      </button>
+    </span>
   );
 }
 
