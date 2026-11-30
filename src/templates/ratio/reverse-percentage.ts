@@ -1,6 +1,7 @@
-import { defineTemplate } from '../../engine/types';
-import { lines, part, single, step, text, DIV, TIMES } from '../../engine/blocks';
-import { dec, ensure, money } from '../../engine/format';
+import { defineTemplate, type MarkStep, type PartAnswer, type QuestionContent, type Tier } from '../../engine/types';
+import { lines, part, single, step, text, DIV, MINUS, TIMES } from '../../engine/blocks';
+import { Reject, dec, ensure, money } from '../../engine/format';
+import type { Rng } from '../../engine/rng';
 import { Q, gcdInt, lcmInt } from '../../engine/rational';
 import { names } from '../../contexts/names';
 
@@ -11,6 +12,9 @@ import { names } from '../../contexts/names';
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
+  tier: Tier;
+  /** Higher versions (see ALT): money in pence. */
+  e: Record<string, number>;
   name: string;
   ctx: { item: string; up: string; down: string };
   pct: number;
@@ -44,7 +48,11 @@ export default defineTemplate<V>({
   style: 'backwards',
   calculator: 'either',
 
-  generate({ rng, level, calc }) {
+  generate({ rng, level, calc, tier }) {
+    if (tier === 'H') {
+      const [name] = names(rng, 1);
+      return retry(() => ALT[level].gen(rng, { level, tier, e: {}, name, ctx: CONTEXTS[0], pct: 0, increase: false, originalP: 0, forwardP: 0, items: [rng.pick(ITEMS), ''], years: 0, nc: calc === 'non-calc' }));
+    }
     const [name] = names(rng, 1);
     const friendly = calc === 'non-calc';
     const ctx = rng.pick(CONTEXTS);
@@ -58,7 +66,7 @@ export default defineTemplate<V>({
       const unit0 = 10000 / gcdInt(m2, 10000);
       const unit = friendly ? lcmInt(unit0, 10000) : unit0; // non-calculator: whole £100s
       const originalP = rng.int(Math.ceil(800000 / unit), Math.floor(4000000 / unit)) * unit;
-      return { level, name, ctx: { item: 'the value of the car', up: '', down: '' }, pct, increase: false, originalP, forwardP: 0, items: ['', ''], years, nc: friendly };
+      return { level, tier, e: {}, name, ctx: { item: 'the value of the car', up: '', down: '' }, pct, increase: false, originalP, forwardP: 0, items: ['', ''], years, nc: friendly };
     }
     const increase = rng.chance(0.5);
     const pct = friendly || level === 'foundational' ? rng.pick([10, 20, 25, 5, 15, 30]) : rng.int(3, 35);
@@ -67,7 +75,7 @@ export default defineTemplate<V>({
     const step = friendly ? 100 : 10;
     let originalP = rng.step(1000, 60000, step);
     originalP = Math.round(originalP / Number(m.d)) * Number(m.d) || Number(m.d);
-    const v: V = { level, name, ctx, pct, increase, originalP, forwardP: 0, items: rng.sample(ITEMS, 2) as [string, string], years: 0, nc: friendly };
+    const v: V = { level, tier, e: {}, name, ctx, pct, increase, originalP, forwardP: 0, items: rng.sample(ITEMS, 2) as [string, string], years: 0, nc: friendly };
     ensure(after(v).isInt(), 'new price must be whole pence');
     if (friendly) ensure(after(v).toInt() % 5 === 0 && originalP % 100 === 0, 'friendly prices');
     if (level === 'foundational') {
@@ -78,6 +86,7 @@ export default defineTemplate<V>({
   },
 
   validate(v) {
+    if (v.tier === 'H') return Object.values(v.e).every((x) => x > 0) ? [] : ['positive values'];
     const p: string[] = [];
     if (!after(v).isInt()) p.push('new price not whole pence');
     if (v.level === 'stretch' && !Q.of(100 - v.pct, 100).mul(Q.of(100 - v.pct, 100)).mul(v.originalP).isInt()) p.push('value after 2 years not whole pence');
@@ -85,6 +94,7 @@ export default defineTemplate<V>({
   },
 
   render(v) {
+    if (v.tier === 'H') return ALT[v.level].render(v);
     if (v.level === 'stretch') {
       const end = Q.of(100 - v.pct, 100).mul(Q.of(100 - v.pct, 100)).mul(v.originalP).toInt();
       return {
@@ -109,11 +119,13 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'H') return ALT[v.level].answer(v);
     if (v.level === 'foundational') return [{ text: money(mult(v).mul(v.forwardP).toInt()) }, { text: money(v.originalP) }];
     return [{ text: money(v.originalP) }];
   },
 
   markScheme(v) {
+    if (v.tier === 'H') return ALT[v.level].scheme(v);
     const m = mult(v);
     const pctAfter = v.increase ? 100 + v.pct : 100 - v.pct;
     if (v.level === 'stretch') {
@@ -154,6 +166,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier === 'H') return ALT[v.level].check(v, answers);
     const p: string[] = [];
     // Forwards from the answer must reproduce the given price.
     if (v.level === 'stretch') {
@@ -170,5 +183,170 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.pct}|${v.increase}|${v.originalP}|${v.forwardP}`,
+  key: (v) => (v.tier === 'H' ? `H|${v.level}|${JSON.stringify(v.e)}|` : '') + `${v.pct}|${v.increase}|${v.originalP}|${v.forwardP}`,
 });
+
+// ---------------------------------------------------------------- Higher
+// KS3 and Foundation keep the questions above. Higher reverses two different
+// percentage changes, finds a cost price and then a profit or loss after a
+// discount, and works back through compound interest with a withdrawal.
+
+interface Alt {
+  gen: (rng: Rng, v: V) => V;
+  render: (v: V) => QuestionContent;
+  answer: (v: V) => PartAnswer[];
+  scheme: (v: V) => MarkStep[][];
+  check: (v: V, a: PartAnswer[]) => string[];
+}
+function retry<T>(f: () => T): T {
+  for (let i = 0; ; i++) {
+    try {
+      return f();
+    } catch (e) {
+      if (!(e instanceof Reject) || i >= 200) throw e;
+    }
+  }
+}
+const up = (p: number) => Q.of(100 + p, 100);
+const down = (p: number) => Q.of(100 - p, 100);
+const pctPick = (rng: Rng, nc: boolean) => (nc ? rng.pick([10, 20, 25, 30, 40, 50]) : rng.int(4, 40));
+const signedPct = (q: Q) => `${dec(q.gt(0) ? q : q.neg())}% ${q.gt(0) ? 'profit' : 'loss'}`;
+
+const ALT: Record<V['level'], Alt> = {
+  // Practice: an increase, then a sale; back to the first price.
+  foundational: {
+    gen(rng, v) {
+      const p = pctPick(rng, v.nc);
+      const q = pctPick(rng, v.nc);
+      const O = rng.step(20, 400, v.nc ? 10 : 1) * 100;
+      const Y = up(p).mul(O);
+      const X = down(q).mul(Y);
+      ensure(p !== q && Y.isInt() && X.isInt() && !up(p).mul(down(q)).eq(1), 'whole pence');
+      if (v.nc) ensure(Y.toInt() % 100 === 0 && X.toInt() % 10 === 0, 'friendly prices');
+      return { ...v, e: { p, q, O } };
+    },
+    render(v) {
+      const { p, q, O } = v.e;
+      const X = down(q).mul(up(p).mul(O)).toInt();
+      const item = v.items[0];
+      return {
+        stem: lines(`A shop increased the price of a ${item} by ${p}%.`, `Later, in a sale, the shop reduced the new price by ${q}%.`, `In the sale, the price of the ${item} is ${money(X)}`),
+        parts: [single(3, text(`Work out the price of the ${item} before the increase.`))],
+      };
+    },
+    answer: (v) => [{ text: money(v.e.O) }],
+    scheme(v) {
+      const { p, q, O } = v.e;
+      const Y = up(p).mul(O).toInt();
+      const X = down(q).mul(Y).toInt();
+      return [
+        [
+          step('P1', `${money(X)} ${DIV} ${dec(down(q))} = ${money(Y)}`, `Undo the sale first: ${100 - q}% of the price before the sale is ${money(X)}.`),
+          step('P1', `${money(Y)} ${DIV} ${dec(up(p))}`, `Then undo the increase: divide by ${dec(up(p))}.`),
+          step('A1', money(O), `Not the same as adding ${q}% and taking off ${p}%: each percentage is of a different amount.`),
+        ],
+      ];
+    },
+    check(v, a) {
+      // Forwards from the answer, adding and taking off the percentages.
+      const O = Q.of(a[0].text.replace(/[£\s,]/g, '')).mul(100);
+      const Y = O.add(O.mul(v.e.p).div(100));
+      const X = Y.sub(Y.mul(v.e.q).div(100));
+      return X.eq(down(v.e.q).mul(up(v.e.p).mul(v.e.O))) ? [] : ['original'];
+    },
+  },
+  // Apply: cost price from a selling price, then profit or loss after a discount.
+  core: {
+    gen(rng, v) {
+      const p = v.nc ? rng.pick([20, 25, 40, 50, 60]) : rng.int(15, 60);
+      const q = v.nc ? rng.pick([10, 20, 25, 30, 40]) : rng.int(5, 40);
+      const C = rng.step(10, 300, v.nc ? 5 : 1) * 100;
+      const S = up(p).mul(C);
+      const T = down(q).mul(S);
+      const pc = T.div(C).sub(1).mul(100);
+      ensure(S.isInt() && T.isInt() && !pc.eq(0) && pc.terminatesWithin(1), 'whole pence and a tidy percentage');
+      if (v.nc) ensure(S.toInt() % 100 === 0, 'whole pounds');
+      return { ...v, e: { p, q, C } };
+    },
+    render(v) {
+      const { p, q, C } = v.e;
+      const item = v.items[0];
+      return {
+        stem: lines(`A shop sells a ${item} for ${money(up(p).mul(C).toInt())}`, `At this price the shop makes a profit of ${p}% on the cost price.`),
+        parts: [
+          part('a', 3, text(`Work out the cost price of the ${item}.`)),
+          part('b', 2, text(`In a sale, the shop reduces the selling price of the ${item} by ${q}%.`), text(`Work out the percentage profit or loss the shop now makes on the cost price.`), text('State whether it is a profit or a loss.')),
+        ],
+      };
+    },
+    answer: (v) => [{ text: money(v.e.C) }, { text: signedPct(down(v.e.q).mul(up(v.e.p)).sub(1).mul(100)) }],
+    scheme(v) {
+      const { p, q, C } = v.e;
+      const S = up(p).mul(C).toInt();
+      const T = down(q).mul(S).toInt();
+      const pc = Q.of(T - C, C).mul(100);
+      return [
+        [
+          step('P1', `${money(S)} is ${100 + p}% of the cost price`, 'The cost price is 100%; the profit is added on top.'),
+          step('P1', `${money(S)} ${DIV} ${dec(up(p))}`, `Divide by ${dec(up(p))}. Taking ${p}% off ${money(S)} is the common mistake.`),
+          step('A1', money(C), `Check: ${money(C)} + ${p}% = ${money(S)}`),
+        ],
+        [
+          step('M1', `${money(S)} ${TIMES} ${dec(down(q))} = ${money(T)}; (${money(T)} ${MINUS} ${money(C)}) ${DIV} ${money(C)} ${TIMES} 100`, 'Sale price, then the change as a percentage of the COST price.'),
+          step('A1', signedPct(pc), pc.gt(0) ? 'Still above the cost price, so a profit.' : 'Below the cost price, so a loss.'),
+        ],
+      ];
+    },
+    check(v, a) {
+      // Multipliers: cost × (1 + p) × (1 − q) against cost.
+      const { p, q, C } = v.e;
+      const S = Q.of(C).add(Q.of(C * p, 100));
+      const T = S.sub(S.mul(q).div(100));
+      const p2: string[] = [];
+      if (Q.of(a[0].text.replace(/[£\s,]/g, '')).mul(100).mul(up(p)).cmp(S) !== 0) p2.push('cost');
+      if (a[1].text !== signedPct(T.sub(C).div(C).mul(100))) p2.push('percentage');
+      return p2;
+    },
+  },
+  // Extend: compound interest with money taken out after the first year.
+  stretch: {
+    gen(rng, v) {
+      const r = v.nc ? rng.pick([5, 10]) : rng.int(2, 9);
+      const I = rng.step(10, 100, 1) * (v.nc ? 10000 : 5000);
+      const W = rng.step(2, 20, 1) * (v.nc ? 5000 : 2500);
+      const Y = up(r).mul(I).sub(W);
+      const X = up(r).mul(Y);
+      ensure(Y.gt(Q.of(I, 2)) && X.isInt() && Y.isInt(), 'whole pence, and most of the money left in');
+      return { ...v, e: { r, I, W } };
+    },
+    render(v) {
+      const { r, I, W } = v.e;
+      const X = up(r).mul(up(r).mul(I).sub(W)).toInt();
+      return {
+        stem: lines(`${v.name} invested some money in a savings account.`, `The account paid ${r}% per year compound interest.`, `At the end of the first year, after the interest was added, ${v.name} took ${money(W)} out of the account.`, `At the end of the second year, after the interest was added, there was ${money(X)} in the account.`),
+        parts: [single(4, text(`Work out how much money ${v.name} invested.`))],
+      };
+    },
+    answer: (v) => [{ text: money(v.e.I) }],
+    scheme(v) {
+      const { r, I, W } = v.e;
+      const Y = up(r).mul(I).sub(W).toInt();
+      const X = up(r).mul(Y).toInt();
+      return [
+        [
+          step('P1', `${money(X)} ${DIV} ${dec(up(r))} = ${money(Y)}`, 'Undo the second year’s interest: divide by the multiplier.'),
+          step('P1', `${money(Y)} + ${money(W)} = ${money(Y + W)}`, 'Put back the money that was taken out.'),
+          step('P1', `${money(Y + W)} ${DIV} ${dec(up(r))}`, 'Undo the first year’s interest.'),
+          step('A1', money(I), `Check forwards: ${money(I)} ${TIMES} ${dec(up(r))} ${MINUS} ${money(W)}, then ${TIMES} ${dec(up(r))} = ${money(X)}`),
+        ],
+      ];
+    },
+    check(v, a) {
+      // Solve m(mI − W) = X for I directly.
+      const { r, I, W } = v.e;
+      const X = up(r).mul(up(r).mul(I).sub(W));
+      const got = X.div(up(r).mul(up(r))).add(Q.of(W).div(up(r)));
+      return a[0].text === money(got.toInt()) ? [] : ['invested'];
+    },
+  },
+};

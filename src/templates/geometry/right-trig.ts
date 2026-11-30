@@ -1,6 +1,7 @@
-import { defineTemplate } from '../../engine/types';
+import { defineTemplate, type MarkStep, type QuestionContent, type Tier } from '../../engine/types';
+import type { Rng } from '../../engine/rng';
 import { diagram, lines, part, single, step, text } from '../../engine/blocks';
-import { ensure, roundFloatDp, roundFloatSf } from '../../engine/format';
+import { ensure, reject, roundFloatDp, roundFloatSf } from '../../engine/format';
 import { names } from '../../contexts/names';
 
 /**
@@ -25,6 +26,11 @@ interface V {
   back: number;
   elev: number;
   thing: string;
+  tier?: Tier;
+  // H core: P to Q is d1 km on bearing brg, then Q to R is d2 km on bearing brg + 90
+  brg?: number;
+  d1?: number;
+  d2?: number;
 }
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -43,8 +49,9 @@ export default defineTemplate<V>({
   styleByLevel: { core: 'decide' },
   calculator: 'calc',
 
-  generate({ rng, level }) {
+  generate({ rng, level, tier }) {
     const [name] = names(rng, 1);
+    if (tier === 'H') return higher(rng, level, name);
     const base: V = { level, name, hyp: 0, angle: 0, adj2: 0, opp2: 0, L: 0, d: 0, rule: [70, 80], dist: 0, back: 0, elev: 0, thing: '' };
     if (level === 'foundational') {
       const hyp = rng.int(6, 25);
@@ -81,11 +88,12 @@ export default defineTemplate<V>({
 
   validate(v) {
     const p: string[] = [];
-    if (v.level === 'core' && v.d >= v.L) p.push('ladder foot too far');
+    if (v.level === 'core' && v.tier !== 'H' && v.d >= v.L) p.push('ladder foot too far');
     return p;
   },
 
   render(v) {
+    if (v.tier === 'H') return renderH(v);
     if (v.level === 'foundational') {
       const s = Math.sin(rad(v.angle));
       const c = Math.cos(rad(v.angle));
@@ -143,6 +151,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'H') return answerH(v).map((t) => ({ text: t }));
     if (v.level === 'foundational') return [{ text: `$x$ = ${roundFloatSf(v.hyp * Math.sin(rad(v.angle)), 3)}` }, { text: `$y$ = ${roundFloatDp(deg(Math.atan(v.opp2 / v.adj2)), 1)}` }];
     if (v.level === 'core') {
       const a = ladderAngle(v);
@@ -154,6 +163,7 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.tier === 'H') return schemeH(v);
     if (v.level === 'foundational') {
       return [
         [step('M1', `$\\sin ${v.angle}° = \\frac{x}{${v.hyp}}$, so $x = ${v.hyp} \\sin ${v.angle}°$`, 'x is opposite the angle and the hypotenuse is given: use SOH.'), step('A1', roundFloatSf(v.hyp * Math.sin(rad(v.angle)), 3), 'Round to 3 significant figures.')],
@@ -184,6 +194,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier === 'H') return checkH(v, answers.map((a) => a.text));
     const p: string[] = [];
     const near = (shown: string, x: number, tol: number) => Math.abs(parseFloat(shown.replace(/[^\d.]/g, '')) - x) <= tol;
     if (v.level === 'foundational') {
@@ -205,5 +216,215 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.hyp}|${v.angle}|${v.adj2}|${v.opp2}|${v.L}|${v.d}|${v.rule}|${v.dist}|${v.back}|${v.elev}`,
+  key: (v) => `${v.tier === 'H' ? `H|${v.level}|${v.brg}|${v.d1}|${v.d2}|` : ''}${v.hyp}|${v.angle}|${v.adj2}|${v.opp2}|${v.L}|${v.d}|${v.rule}|${v.dist}|${v.back}|${v.elev}`,
 });
+
+// ---------------------------------------------------------------- Higher versions
+// H asks its own questions (KS3 and F keep the originals): exact sides from the exact values of
+// sin, cos and tan of 30°, 45° and 60° (surd answers); a two-leg journey on bearings 90° apart
+// (Pythagoras, then trigonometry for the bearing); and the ladder rule with lengths given to 1 dp,
+// using upper and lower bounds to decide whether the ladder is certainly safe.
+
+/** Exact sin and cos of 30°, 45° and 60° as [rational part, surd], value = a/2 · √b. */
+const EXACT: Record<number, { sin: [number, number]; cos: [number, number] }> = {
+  30: { sin: [1, 1], cos: [1, 3] },
+  45: { sin: [1, 2], cos: [1, 2] },
+  60: { sin: [1, 3], cos: [1, 1] },
+};
+const surdLen = (k: number, b: number) => (b === 1 ? `${k}` : `${k === 1 ? '' : k}\\sqrt{${b}}`);
+const pad3 = (n: number) => String(n).padStart(3, '0');
+const bounds = (v: V) => {
+  const [Lmin, Lmax, dmin, dmax] = [v.L - 0.05, v.L + 0.05, v.d - 0.05, v.d + 0.05];
+  return { Lmin, Lmax, dmin, dmax, lo: deg(Math.acos(dmax / Lmin)), hi: deg(Math.acos(dmin / Lmax)) };
+};
+const journey = (v: V) => {
+  const pr = Math.hypot(v.d1!, v.d2!);
+  const qpr = deg(Math.atan(v.d2! / v.d1!));
+  return { pr, qpr, bearing: v.brg! + qpr };
+};
+
+function higher(rng: Rng, level: V['level'], name: string): V {
+  const base: V = { level, tier: 'H', name, hyp: 0, angle: 0, adj2: 0, opp2: 0, L: 0, d: 0, rule: [70, 80], dist: 0, back: 0, elev: 0, thing: '' };
+  if (level === 'foundational') return { ...base, angle: rng.pick([30, 45, 60]), hyp: 2 * rng.int(2, 9) };
+  if (level === 'core') {
+    for (let tries = 0; tries < 100; tries++) {
+      const v = { ...base, brg: rng.int(2, 25) * 10, d1: rng.int(5, 20), d2: rng.int(4, 18) };
+      const j = journey(v);
+      if (v.d1 === v.d2 || v.brg + 90 >= 360 || j.bearing >= 355) continue;
+      if (/\.0$/.test(roundFloatSf(j.pr, 3))) continue;
+      roundFloatDp(j.bearing, 0); // rejects a bearing on a rounding boundary
+      return v;
+    }
+    return reject('no tidy journey');
+  }
+  for (let tries = 0; tries < 200; tries++) {
+    const v = { ...base, L: rng.int(35, 90) / 10, d: rng.int(8, 30) / 10, rule: [rng.pick([65, 70]), rng.pick([75, 80])] as [number, number] };
+    const b = bounds(v);
+    const far = (x: number) => Math.abs(x - v.rule[0]) > 0.3 && Math.abs(x - v.rule[1]) > 0.3;
+    // Mostly near the rule, so the bounds decide the answer.
+    if (b.lo < v.rule[0] - 6 || b.hi > v.rule[1] + 6 || !far(b.lo) || !far(b.hi)) continue;
+    if (/\.0$/.test(roundFloatDp(b.lo, 1)) || /\.0$/.test(roundFloatDp(b.hi, 1))) continue;
+    return v;
+  }
+  return reject('no ladder near the rule');
+}
+
+function renderH(v: V): QuestionContent {
+  if (v.level === 'foundational') {
+    const a = rad(v.angle);
+    return {
+      stem: [
+        text('ABC is a right-angled triangle.'),
+        diagram({
+          type: 'figure',
+          points: { A: [0, 0], B: [v.hyp * Math.cos(a), 0], C: [v.hyp * Math.cos(a), v.hyp * Math.sin(a)] },
+          segments: [['A', 'B'], ['B', 'C'], ['C', 'A']],
+          rightAngles: [{ at: 'B', from: 'A', to: 'C' }],
+          angles: [{ at: 'A', from: 'B', to: 'C', text: `${v.angle}°` }],
+          edgeLabels: [{ a: 'A', b: 'C', text: `${v.hyp} cm` }],
+          notAccurate: true,
+        }),
+      ],
+      parts: [
+        part('a', 2, text('Work out the exact length of BC.'), text('Give your answer in its simplest form.')),
+        part('b', 2, text('Work out the exact perimeter of triangle ABC.'), text('Give your answer in the form $a + b\\sqrt{c}$, where $a$, $b$ and $c$ are integers.')),
+      ],
+    };
+  }
+  if (v.level === 'core') {
+    const t1 = rad(v.brg!);
+    const t2 = rad(v.brg! + 90);
+    const Q: [number, number] = [v.d1! * Math.sin(t1), v.d1! * Math.cos(t1)];
+    const R: [number, number] = [Q[0] + v.d2! * Math.sin(t2), Q[1] + v.d2! * Math.cos(t2)];
+    return {
+      stem: [
+        ...lines(`A ship sails ${v.d1} km from a port P on a bearing of ${pad3(v.brg!)}° to a buoy Q.`, `The ship then sails ${v.d2} km on a bearing of ${pad3(v.brg! + 90)}° to a lighthouse R.`),
+        diagram({
+          type: 'figure',
+          points: { P: [0, 0], Q, R, N: [0, Math.max(v.d1!, v.d2!) * 0.45] },
+          segments: [['P', 'Q'], ['Q', 'R'], ['P', 'N']],
+          dashed: [['P', 'R']],
+          edgeLabels: [{ a: 'P', b: 'Q', text: `${v.d1} km` }, { a: 'Q', b: 'R', text: `${v.d2} km` }],
+          notAccurate: true,
+        }),
+      ],
+      parts: [
+        part('a', 2, text('Work out the distance PR.'), text('Give your answer correct to 3 significant figures.')),
+        part('b', 3, text('Work out the bearing of R from P.'), text('Give your answer correct to the nearest degree.')),
+      ],
+    };
+  }
+  return {
+    stem: lines(
+      `${v.name} leans a ladder against a vertical wall. The foot of the ladder is on horizontal ground.`,
+      `The length of the ladder is ${v.L} m, correct to 1 decimal place.`,
+      `The foot of the ladder is ${v.d} m from the bottom of the wall, correct to 1 decimal place.`,
+      `For the ladder to be safe, the angle between the ladder and the ground must be between ${v.rule[0]}° and ${v.rule[1]}°.`,
+    ),
+    parts: [single(5, text(`Can ${v.name} be sure that the ladder is safe?`), text('You must show all your working.'))],
+  };
+}
+
+function exactSides(v: V) {
+  const k = v.hyp / 2;
+  const e = EXACT[v.angle];
+  return { k, opp: e.sin, adj: e.cos };
+}
+
+function answerH(v: V): string[] {
+  if (v.level === 'foundational') {
+    const { k, opp, adj } = exactSides(v);
+    const rational = 2 * k + (opp[1] === 1 ? k : 0) + (adj[1] === 1 ? k : 0);
+    const surdCoef = (opp[1] > 1 ? k : 0) + (adj[1] > 1 ? k : 0);
+    const b = opp[1] > 1 ? opp[1] : adj[1];
+    return [opp[1] === 1 ? `${k} cm` : `$${surdLen(k, opp[1])}$ cm`, `$${rational} + ${surdCoef}\\sqrt{${b}}$ cm`];
+  }
+  if (v.level === 'core') {
+    const j = journey(v);
+    return [`${roundFloatSf(j.pr, 3)} km`, `${pad3(Number(roundFloatDp(j.bearing, 0)))}°`];
+  }
+  const b = bounds(v);
+  const sure = b.lo > v.rule[0] && b.hi < v.rule[1];
+  return [`${sure ? 'Yes' : 'No'}: the angle could be anywhere from ${roundFloatDp(b.lo, 1)}° to ${roundFloatDp(b.hi, 1)}°, which is ${sure ? 'all' : 'not all'} between ${v.rule[0]}° and ${v.rule[1]}°`];
+}
+
+function schemeH(v: V): MarkStep[][] {
+  if (v.level === 'foundational') {
+    const { k, opp, adj } = exactSides(v);
+    const word = (x: [number, number]) => (x[1] === 1 ? '\\frac{1}{2}' : `\\frac{\\sqrt{${x[1]}}}{2}`);
+    const [ans1, ans2] = answerH(v);
+    return [
+      [step('M1', `$BC = ${v.hyp} \\times \\sin ${v.angle}° = ${v.hyp} \\times ${word(opp)}$`, `Use the exact value of sin ${v.angle}°.`), step('A1', ans1, opp[1] === 1 ? 'sin 30° is exactly a half, so BC is a whole number.' : 'Leave the surd in: “exact” means no rounding.')],
+      [step('M1', `$AB = ${v.hyp} \\times \\cos ${v.angle}° = ${v.hyp} \\times ${word(adj)} = ${surdLen(k, adj[1])}$`, `Use the exact value of cos ${v.angle}°.`), step('A1', `$${v.hyp} + ${surdLen(k, opp[1])} + ${surdLen(k, adj[1])}$ = ${ans2.replace(' cm', '')} cm`, 'Collect the whole numbers and the surds separately.')],
+    ];
+  }
+  if (v.level === 'core') {
+    const j = journey(v);
+    return [
+      [
+        step('M1', `Angle PQR = 90°, so $PR^2 = ${v.d1}^2 + ${v.d2}^2 = ${v.d1! ** 2 + v.d2! ** 2}$`, `The bearings ${pad3(v.brg!)}° and ${pad3(v.brg! + 90)}° differ by 90°, so the ship turns through a right angle at Q.`),
+        step('A1', `PR = ${roundFloatSf(j.pr, 3)} km`, 'Square root and round to 3 significant figures.'),
+      ],
+      [
+        step('M1', `$\\tan QPR = \\frac{${v.d2}}{${v.d1}}$`, 'In the right-angled triangle, QR is opposite the angle at P and PQ is adjacent.'),
+        step('A1', `Angle QPR = ${t4(j.qpr)}°`, 'Use the inverse tangent. Keep the unrounded value.'),
+        step('B1', `${v.brg} + ${t4(j.qpr)} = ${pad3(Number(roundFloatDp(j.bearing, 0)))}°`, 'R is clockwise from Q as seen from P, so add the angle to the first bearing. Bearings have 3 figures.'),
+      ],
+    ];
+  }
+  const b = bounds(v);
+  const sure = b.lo > v.rule[0] && b.hi < v.rule[1];
+  const [lo, hi] = [roundFloatDp(b.lo, 1), roundFloatDp(b.hi, 1)];
+  const f2 = (x: number) => x.toFixed(2);
+  return [
+    [
+      step('B1', `Ladder: ${f2(b.Lmin)} m to ${f2(b.Lmax)} m; distance: ${f2(b.dmin)} m to ${f2(b.dmax)} m`, 'Each length could be up to half of 0.1 m either side of the value given.'),
+      step('M1', `Largest angle: $\\cos^{-1}\\left(\\frac{${f2(b.dmin)}}{${f2(b.Lmax)}}\\right)$`, 'The angle is largest when the foot is nearest the wall and the ladder is longest.'),
+      step('M1', `Smallest angle: $\\cos^{-1}\\left(\\frac{${f2(b.dmax)}}{${f2(b.Lmin)}}\\right)$`, 'The angle is smallest when the foot is furthest away and the ladder is shortest.'),
+      step('A1', `${lo}° and ${hi}°`, 'Both bounds for the angle.'),
+      step('C1', sure ? `Both are between ${v.rule[0]}° and ${v.rule[1]}°, so yes, the ladder is certainly safe` : `${b.lo < v.rule[0] ? `${lo}° is less than ${v.rule[0]}°` : `${hi}° is more than ${v.rule[1]}°`}, so ${v.name} cannot be sure the ladder is safe`, 'Compare BOTH bounds with the rule and write a conclusion.'),
+    ],
+  ];
+}
+
+function checkH(v: V, ans: string[]): string[] {
+  const nums = (t: string) => (t.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+  const p: string[] = [];
+  if (v.level === 'foundational') {
+    // Compare the surd answers with the decimal sides from the calculator functions.
+    const value = (t: string) => {
+      const m = t.match(/(?:(\d+) \+ )?(\d*)(?:\\sqrt\{(\d+)\})?/);
+      return Number(m?.[1] ?? 0) + Number(m?.[2] || 1) * (m?.[3] ? Math.sqrt(Number(m[3])) : 1);
+    };
+    const bc = v.hyp * Math.sin(rad(v.angle));
+    const ab = Math.sqrt(v.hyp ** 2 - bc ** 2); // Pythagoras
+    if (Math.abs(value(ans[0].replace(/\$/g, '')) - bc) > 1e-9) p.push('BC');
+    if (Math.abs(value(ans[1].replace(/\$/g, '')) - (v.hyp + bc + ab)) > 1e-9) p.push('perimeter');
+    return p;
+  }
+  if (v.level === 'core') {
+    // Coordinates east/north of P, then the bearing from atan2.
+    const [t1, t2] = [rad(v.brg!), rad(v.brg! + 90)];
+    const x = v.d1! * Math.sin(t1) + v.d2! * Math.sin(t2);
+    const y = v.d1! * Math.cos(t1) + v.d2! * Math.cos(t2);
+    const brg = (deg(Math.atan2(x, y)) + 360) % 360;
+    if (Math.abs(nums(ans[0])[0] - Math.hypot(x, y)) > 0.5 * 10 ** (Math.floor(Math.log10(Math.hypot(x, y))) - 2) + 1e-9) p.push('PR');
+    if (nums(ans[1])[0] !== Math.round(brg)) p.push('bearing');
+    return p;
+  }
+  // Sample the whole rectangle of possible lengths for the extreme angles.
+  let lo = 90;
+  let hi = 0;
+  for (let i = 0; i <= 20; i++)
+    for (let j = 0; j <= 20; j++) {
+      const L = v.L - 0.05 + i * 0.005;
+      const d = v.d - 0.05 + j * 0.005;
+      const a = 90 - deg(Math.asin(d / L));
+      lo = Math.min(lo, a);
+      hi = Math.max(hi, a);
+    }
+  const sure = lo > v.rule[0] && hi < v.rule[1];
+  if (!ans[0].startsWith(sure ? 'Yes' : 'No')) p.push('decision');
+  if (Math.abs(nums(ans[0])[0] - lo) > 0.05 + 1e-9 || Math.abs(nums(ans[0])[1] - hi) > 0.05 + 1e-9) p.push('bounds');
+  return p;
+}

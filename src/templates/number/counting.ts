@@ -1,5 +1,5 @@
-import { defineTemplate } from '../../engine/types';
-import { part, sentence, single, step, text, TIMES } from '../../engine/blocks';
+import { defineTemplate, type Tier } from '../../engine/types';
+import { part, sentence, single, step, text, DIV, TIMES } from '../../engine/blocks';
 import { ensure, int } from '../../engine/format';
 import { names } from '../../contexts/names';
 
@@ -11,6 +11,7 @@ import { names } from '../../contexts/names';
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
+  tier?: Tier; // foundational: 'KS3' and 'H' have their own versions; F (and old vars) use the original one
   name: string;
   ctx: number;
   counts: number[]; // foundational: s, m, d
@@ -18,7 +19,17 @@ interface V {
   rule: 'evenEnd' | 'oddEnd' | 'noRepeat' | 'allOdd' | 'zeroEnd';
   teams: number; // stretch
   twice: boolean;
+  // KS3 foundational: two named lists to combine, then more choices added
+  lists?: [string[], string[]];
+  added?: number;
 }
+
+const LISTS = [
+  { intro: 'A café sells sandwiches and drinks.', a: 'sandwich', b: 'drink', as: ['cheese', 'ham', 'egg', 'tuna'], bs: ['tea', 'coffee', 'juice', 'milk'], more: 'drinks', deal: 'a meal deal of one sandwich and one drink' },
+  { intro: 'An ice cream van sells ice creams with a topping.', a: 'flavour', b: 'topping', as: ['vanilla', 'chocolate', 'strawberry', 'mint'], bs: ['sprinkles', 'sauce', 'nuts', 'fudge'], more: 'toppings', deal: 'one flavour and one topping' },
+  { intro: '{name} is choosing a T-shirt and a pair of shorts.', a: 'T-shirt', b: 'pair of shorts', as: ['red', 'blue', 'green', 'white'], bs: ['black', 'grey', 'navy', 'brown'], more: 'pairs of shorts', deal: 'one T-shirt and one pair of shorts' },
+];
+const pairsOf = (v: V) => v.lists![0].flatMap((x) => v.lists![1].map((y) => `${x} and ${y}`));
 
 const MENUS = [
   { intro: 'A café has a lunch menu.', a: 'starters', b: 'main courses', c: 'desserts', whole: 'three-course meals', ask: 'a main course and either a starter or a dessert, but not both' },
@@ -68,6 +79,19 @@ export default defineTemplate<V>({
   generate({ rng, level, tier }) {
     const [name] = names(rng, 1);
     const base: V = { level, name, ctx: 0, counts: [], L: 4, rule: 'evenEnd', teams: 0, twice: false };
+    if (level === 'foundational' && tier === 'KS3') {
+      // List every combination of two choices, then count when more are added.
+      const ctx = rng.int(0, LISTS.length - 1);
+      const L = LISTS[ctx];
+      const lists: [string[], string[]] = [rng.sample(L.as, rng.int(2, 3)), rng.sample(L.bs, rng.int(2, 3))];
+      return { ...base, tier, ctx, lists, added: rng.int(1, 3) };
+    }
+    if (level === 'foundational' && tier === 'H') {
+      // Work backwards from the number of meals, then count meals of two or three courses.
+      const counts = [rng.int(2, 6), rng.int(3, 9), rng.int(2, 6)];
+      ensure(new Set(counts).size === 3, 'different numbers of each');
+      return { ...base, tier, ctx: rng.int(0, MENUS.length - 1), counts };
+    }
     if (level === 'foundational') {
       // KS3 and Foundation list systematically, so keep the numbers small enough to list.
       const counts = tier === 'H' ? [rng.int(2, 6), rng.int(3, 8), rng.int(2, 6)] : [rng.int(2, 4), rng.int(2, 5), rng.int(2, 4)];
@@ -89,6 +113,22 @@ export default defineTemplate<V>({
   },
 
   render(v) {
+    if (v.level === 'foundational' && v.tier === 'KS3') {
+      const L = LISTS[v.ctx];
+      const [as, bs] = v.lists!;
+      return {
+        stem: [text(L.intro.replace('{name}', v.name)), text(`The ${plural(L.a)} are ${listWords(as)}.`), text(`The ${plural(L.b)} are ${listWords(bs)}.`)],
+        parts: [part('a', 2, text(`List all the different ways to choose ${L.deal}.`)), part('b', 1, text(v.added === 1 ? `1 more ${L.b} is added to the choices.` : `${v.added} more ${L.more} are added to the choices.`), text(`How many different ways are there to choose ${L.deal} now?`))],
+      };
+    }
+    if (v.level === 'foundational' && v.tier === 'H') {
+      const m = HMENUS[v.ctx];
+      const [a, b, c] = v.counts;
+      return {
+        stem: [text(m.intro.replace('{name}', v.name)), text(`There are ${a} ${m.a}, some ${m.b} and ${c} ${m.c}.`), text(`There are ${int(a * b * c)} different ${m.whole}.`)],
+        parts: [part('a', 2, text(`How many ${m.b} are there?`)), part('b', 2, text(m.ask.replace('{name}', v.name)), text(m.q))],
+      };
+    }
     if (v.level === 'foundational') {
       const m = MENUS[v.ctx];
       const [a, b, c] = v.counts;
@@ -112,6 +152,11 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.level === 'foundational' && v.tier === 'KS3') return [{ text: pairsOf(v).join(', ') }, { text: `${v.lists![0].length * (v.lists![1].length + v.added!)}` }];
+    if (v.level === 'foundational' && v.tier === 'H') {
+      const [a, b, c] = v.counts;
+      return [{ text: `${b}` }, { text: int(a * b + b * c + a * b * c) }];
+    }
     if (v.level === 'foundational') {
       const [a, b, c] = v.counts;
       return [{ text: int(a * b * c) }, { text: int(b * (a + c)) }];
@@ -121,6 +166,26 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.level === 'foundational' && v.tier === 'KS3') {
+      const L = LISTS[v.ctx];
+      const [as, bs] = v.lists!;
+      const all = pairsOf(v);
+      return [
+        [step('B1', all.slice(0, bs.length).join(', '), `Work systematically: keep one ${L.a} fixed and go through every ${L.b}.`), step('B1', `${all.join(', ')} (${all.length} ways)`, 'All of them, with none repeated.')],
+        [step('B1', `${as.length} ${TIMES} ${bs.length + v.added!} = ${as.length * (bs.length + v.added!)}`, `Each of the ${as.length} ${plural(L.a)} goes with each of the ${bs.length + v.added!} ${L.more}.`)],
+      ];
+    }
+    if (v.level === 'foundational' && v.tier === 'H') {
+      const m = HMENUS[v.ctx];
+      const [a, b, c] = v.counts;
+      return [
+        [step('M1', `${a} ${TIMES} n ${TIMES} ${c} = ${int(a * b * c)}`, `Product rule: the number of ${m.whole} is the three numbers multiplied.`), step('A1', `n = ${int(a * b * c)} ${DIV} ${a * c} = ${b}`, 'Divide to undo the multiplication.')],
+        [
+          step('M1', `${a} ${TIMES} ${b} + ${b} ${TIMES} ${c} + ${a} ${TIMES} ${b} ${TIMES} ${c}`, `Three separate cases: ${m.cases}. Add the cases.`),
+          step('A1', `${a * b} + ${b * c} + ${int(a * b * c)} = ${int(a * b + b * c + a * b * c)}`, 'Add, do not multiply, the separate cases.'),
+        ],
+      ];
+    }
     if (v.level === 'foundational') {
       const m = MENUS[v.ctx];
       const [a, b, c] = v.counts;
@@ -152,6 +217,27 @@ export default defineTemplate<V>({
 
   check(v, answers) {
     const p: string[] = [];
+    if (v.level === 'foundational' && v.tier === 'KS3') {
+      // Every pair once, and the count after adding more choices.
+      const listed = answers[0].text.split(', ');
+      const wanted = new Set(v.lists![0].flatMap((x) => v.lists![1].map((y) => `${x} and ${y}`)));
+      if (listed.length !== wanted.size || listed.some((x) => !wanted.has(x)) || new Set(listed).size !== listed.length) p.push('list');
+      let n = 0;
+      for (let i = 0; i < v.lists![0].length; i++) for (let j = 0; j < v.lists![1].length + v.added!; j++) n++;
+      if (answers[1].text !== `${n}`) p.push('count');
+      return p;
+    }
+    if (v.level === 'foundational' && v.tier === 'H') {
+      const [a, , c] = v.counts;
+      const N = v.counts.reduce((x, y) => x * y, 1);
+      // Search for the number of main courses, then list every meal of two or three courses.
+      const fits: number[] = [];
+      for (let n = 1; n <= 50; n++) if (a * n * c === N) fits.push(n);
+      let meals = 0;
+      for (let s = 0; s <= a; s++) for (let m = 1; m <= fits[0]; m++) for (let d = 0; d <= c; d++) if (s > 0 || d > 0) meals++;
+      if (fits.length !== 1 || answers[0].text !== `${fits[0]}` || answers[1].text !== int(meals)) p.push('meals');
+      return p;
+    }
     if (v.level === 'foundational') {
       const [a, b, c] = v.counts;
       // List every meal.
@@ -194,8 +280,15 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.counts}|${v.L}|${v.rule}|${v.teams}|${v.twice}|${v.level === 'foundational' ? v.ctx : ''}`,
+  key: (v) => `${v.counts}|${v.L}|${v.rule}|${v.teams}|${v.twice}|${v.level === 'foundational' ? v.ctx : ''}` + (v.tier ? `|${v.tier}|${v.lists}|${v.added}` : ''),
 });
+
+const HMENUS = [
+  { intro: 'A restaurant has a set menu.', a: 'starters', b: 'main courses', c: 'desserts', whole: 'three-course meals', ask: 'Customers can also choose a two-course meal: a main course with either a starter or a dessert.', q: 'How many different two-course or three-course meals are possible?', cases: 'starter and main, main and dessert, or all three' },
+  { intro: '{name} is choosing an outfit for a trip.', a: 'hats', b: 'jackets', c: 'scarves', whole: 'outfits of a hat, a jacket and a scarf', ask: '{name} could also wear a jacket with just a hat or with just a scarf.', q: 'How many different outfits of a jacket with a hat, a scarf or both are possible?', cases: 'hat and jacket, jacket and scarf, or all three' },
+];
+const plural = (s: string) => ({ 'pair of shorts': 'pairs of shorts', sandwich: 'sandwiches' })[s] ?? `${s}s`;
+const listWords = (xs: string[]) => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 function matches(v: V) {
   return (v.teams * (v.teams - 1)) / (v.twice ? 1 : 2);

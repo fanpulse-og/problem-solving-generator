@@ -1,7 +1,8 @@
-import { defineTemplate } from '../../engine/types';
-import { diagram, part, single, step, table, text, DIV, TIMES } from '../../engine/blocks';
-import { ensure, frac, int } from '../../engine/format';
-import { Q } from '../../engine/rational';
+import { defineTemplate, type Tier } from '../../engine/types';
+import type { Rng } from '../../engine/rng';
+import { diagram, part, single, step, table, text, DIV, MINUS, TIMES } from '../../engine/blocks';
+import { ensure, frac, int, reject } from '../../engine/format';
+import { Q, gcdInt } from '../../engine/rational';
 import { names } from '../../contexts/names';
 
 /**
@@ -9,6 +10,12 @@ import { names } from '../../contexts/names';
  * 1F Q16 (pie chart with one angle missing; 18 people chose bus: how many
  * walked?) and Set 24 1F Q22 (two pie charts with different totals: "more
  * Year 11 students than Year 7 students chose football" — is she right?).
+ *
+ * That is the Foundation version. The other tiers ask something different:
+ * - KS3: the angle for each row of a table; reading numbers from a pie chart
+ *   with a known total; finding the total from "k more chose A than B".
+ * - H: angles given as expressions in x; two sectors in a given ratio; the
+ *   angle for two year groups combined into one pie chart.
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
@@ -19,6 +26,9 @@ interface V {
   ask: [number, number]; // foundational: angle of ask[0], fraction of ask[1]; core: known ask[0], find ask[1]
   N2: number; // stretch: second group
   freqs2: number[];
+  tier?: Tier; // KS3 and H only (Foundation vars are unchanged)
+  third?: number; // KS3 core: (b) compares ask[1] with third; H core: the sector with a known count
+  d?: [number, number]; // H foundational: angles are x, 2x + d[0], x + d[1] and a number
 }
 
 const CONTEXTS = [
@@ -51,7 +61,8 @@ export default defineTemplate<V>({
   styleByLevel: { stretch: 'decide' },
   calculator: 'non-calc',
 
-  generate({ rng, level }) {
+  generate({ rng, level, tier }) {
+    if (tier === 'KS3' || tier === 'H') return other(rng, level, tier);
     const [name] = names(rng, 1);
     const ctx = rng.pick(CONTEXTS);
     const N = rng.pick(level === 'stretch' ? [90, 120, 180, 360] : TOTALS);
@@ -82,6 +93,7 @@ export default defineTemplate<V>({
   },
 
   render(v) {
+    if (v.tier) return renderOther(v);
     const cats = v.ctx.cats.slice(0, v.freqs.length);
     if (v.level === 'foundational') {
       return {
@@ -116,6 +128,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier) return answerOther(v);
     const cats = v.ctx.cats;
     if (v.level === 'foundational') return [{ text: `${deg(v.freqs[v.ask[0]], v.N)}°` }, { text: frac(Q.of(v.freqs[v.ask[1]], v.N)) }];
     if (v.level === 'core') return [{ text: int(v.freqs[v.ask[1]]) }];
@@ -125,6 +138,7 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.tier) return schemeOther(v);
     const cats = v.ctx.cats;
     if (v.level === 'foundational') {
       const [a, b] = v.ask;
@@ -159,6 +173,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier) return checkOther(v, answers);
     const p: string[] = [];
     if (v.level === 'foundational') {
       // Fraction of the circle = fraction of the people.
@@ -183,5 +198,276 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.N}|${v.freqs}|${v.ask}|${v.N2}|${v.freqs2}`,
+  key: (v) => `${v.tier ?? 'F'}|${v.N}|${v.freqs}|${v.ask}|${v.N2}|${v.freqs2}|${v.third ?? ''}|${v.d ?? ''}`,
 });
+
+// ---------- KS3 and Higher versions (Foundation is above, unchanged) ----------
+
+const signed = (n: number) => (n > 0 ? ` + ${n}` : n < 0 ? ` − ${-n}` : '');
+
+function other(rng: Rng, level: V['level'], tier: Tier): V {
+  const [name] = names(rng, 1);
+  for (let t = 0; t < 100; t++) {
+    const ctx = tier === 'H' && level === 'stretch' ? CONTEXTS[rng.int(0, 1)] : rng.pick(CONTEXTS);
+    const N = rng.pick(tier === 'H' && level === 'stretch' ? [60, 90, 120, 180] : TOTALS);
+    const k = tier === 'KS3' && level === 'foundational' ? 4 : rng.int(4, 5);
+    const freqs = makeFreqs(rng, N, k);
+    const minF = Math.ceil(20 / (360 / N));
+    if (!freqs.every((f) => f >= minF) || new Set(freqs).size !== k) continue;
+    const order = rng.shuffle(Array.from({ length: k }, (_, i) => i));
+    const v: V = { level, name, ctx, N, freqs, ask: [order[0], order[1]], N2: 0, freqs2: [], tier };
+    if (tier === 'KS3') {
+      if (level === 'core') {
+        // (b) "how many more chose B than C": B must be the bigger.
+        const [b, c] = freqs[order[1]] > freqs[order[2]] ? [order[1], order[2]] : [order[2], order[1]];
+        return { ...v, ask: [order[0], b], third: c };
+      }
+      if (level === 'stretch') {
+        const [a, b] = freqs[order[0]] > freqs[order[1]] ? [order[0], order[1]] : [order[1], order[0]];
+        return { ...v, ask: [a, b] };
+      }
+      return v;
+    }
+    if (level === 'foundational') {
+      // x, 2x + d0 and x + d1 for three sectors; the last one is a number.
+      if (k !== 4) continue;
+      const a = order.map((i) => deg(freqs[i], N));
+      const d0 = a[1] - 2 * a[0];
+      const d1 = a[2] - a[0];
+      if (Math.abs(d0) > 60 || d1 === 0 || Math.abs(d1) > 60 || a[0] < 20) continue;
+      return { ...v, freqs, ask: [order[0], order[1]], third: order[2], d: [d0, d1] };
+    }
+    if (level === 'core') {
+      // Two sectors (ask) in a ratio p : q, and the count for a third sector.
+      const [i, j] = [order[0], order[1]];
+      const g = gcdInt(freqs[i], freqs[j]);
+      if (freqs[i] / g + freqs[j] / g > 11 || g === 1) continue;
+      return { ...v, ask: [i, j], third: order[2] };
+    }
+    // Stretch: a second year group; the combined angle is a whole number of degrees.
+    const N2 = rng.pick([60, 90, 120, 180].filter((x) => x !== N));
+    const freqs2 = makeFreqs(rng, N2, k);
+    if (!freqs2.every((f) => f >= Math.ceil(20 / (360 / N2)))) continue;
+    const i = order[0];
+    const both = Q.of((freqs[i] + freqs2[i]) * 360, N + N2);
+    if (!both.isInt() || deg(freqs[i], N) === deg(freqs2[i], N2)) continue;
+    return { ...v, N2, freqs2 };
+  }
+  reject('no pie chart');
+}
+
+const pieOf = (cats: readonly string[], freqs: number[], N: number, show: (j: number) => boolean, title?: string) =>
+  diagram({ type: 'pie', ...(title ? { title } : {}), sectors: cats.map((c, j) => ({ label: c, angle: deg(freqs[j], N), showAngle: show(j) })), notAccurate: true });
+
+function hAngles(v: V): string[] {
+  const [i0, i1] = v.ask;
+  const [d0, d1] = v.d!;
+  return v.freqs.map((f, j) => (j === i0 ? '$x$' : j === i1 ? `$2x${signed(d0)}$` : j === v.third ? `$x${signed(d1)}$` : `${deg(f, v.N)}`).replace(/−/g, '-'));
+}
+
+function renderOther(v: V) {
+  const cats = v.ctx.cats.slice(0, v.freqs.length);
+  const who = v.ctx.who;
+  const one = who === 'students' ? 'student' : 'person';
+  if (v.tier === 'KS3') {
+    if (v.level === 'foundational') {
+      return {
+        stem: [text(`${v.N} ${who} were asked ${v.ctx.q}.`), text('The table shows information about their answers.'), table({ header: ['', 'Frequency', 'Angle'], rows: cats.map((c, i) => [c, `${v.freqs[i]}`, '']) })],
+        parts: [part('a', 1, text(`${v.name} is going to draw a pie chart.`), text(`Work out the angle that represents one ${one}.`)), part('b', 2, text('Complete the table to show the angle of each sector.'))],
+      };
+    }
+    const pie = pieOf(cats, v.freqs, v.N, () => true);
+    if (v.level === 'core') {
+      return {
+        stem: [text(`${v.N} ${who} were asked ${v.ctx.q}.`), text('The pie chart shows information about their answers.'), pie],
+        parts: [
+          part('a', 2, text(`Work out how many of the ${who} ${v.ctx.noun(cats[v.ask[0]])}.`)),
+          part('b', 2, text(`How many more ${who} ${v.ctx.noun(cats[v.ask[1]])} than ${v.ctx.noun(cats[v.third!])}?`)),
+        ],
+      };
+    }
+    const [a, b] = v.ask;
+    return {
+      stem: [text(`Some ${who} were asked ${v.ctx.q}.`), text('The pie chart shows information about their answers.'), pie, text(`${v.freqs[a] - v.freqs[b]} more ${who} ${v.ctx.noun(cats[a])} than ${v.ctx.noun(cats[b])}.`)],
+      parts: [single(3, text(`Work out how many ${who} were asked altogether.`))],
+    };
+  }
+  if (v.level === 'foundational') {
+    return {
+      stem: [
+        text(`${v.N} ${who} were asked ${v.ctx.q}.`),
+        text('The pie chart shows information about their answers.'),
+        pieOf(cats, v.freqs, v.N, () => false),
+        text('The table shows the size of each angle in the pie chart, in degrees.'),
+        table({ header: ['', 'Angle'], rows: cats.map((c, j) => [c, hAngles(v)[j]]) }),
+      ],
+      parts: [single(4, text(`Work out how many of the ${who} ${v.ctx.noun(cats[v.ask[1]])}.`))],
+    };
+  }
+  if (v.level === 'core') {
+    const [i, j] = v.ask;
+    const g = gcdInt(v.freqs[i], v.freqs[j]);
+    return {
+      stem: [
+        text(`Some ${who} were asked ${v.ctx.q}.`),
+        text('The pie chart shows information about their answers.'),
+        pieOf(cats, v.freqs, v.N, (x) => x !== i && x !== j),
+        text(`The ratio of the number of ${who} who ${v.ctx.noun(cats[i])} to the number who ${v.ctx.noun(cats[j])} is ${v.freqs[i] / g} : ${v.freqs[j] / g}`),
+        text(`${v.freqs[v.third!]} of the ${who} ${v.ctx.noun(cats[v.third!])}.`),
+      ],
+      parts: [single(4, text(`Work out how many of the ${who} ${v.ctx.noun(cats[i])}.`))],
+    };
+  }
+  const i = v.ask[0];
+  return {
+    stem: [
+      text(`All the students in Year 7 and in Year 11 were asked ${v.ctx.q}.`),
+      text('The pie charts show information about their answers.'),
+      pieOf(cats, v.freqs, v.N, (j) => j === i, 'Year 7'),
+      pieOf(cats, v.freqs2, v.N2, (j) => j === i, 'Year 11'),
+      text(`There are ${v.N} students in Year 7 and ${v.N2} students in Year 11.`),
+      text(`${v.name} is going to draw one pie chart for all the students in Year 7 and Year 11 together.`),
+    ],
+    parts: [single(4, text(`Work out the angle of the sector for ‘${cats[i]}’ in ${v.name}’s pie chart.`))],
+  };
+}
+
+const combined = (v: V) => ((v.freqs[v.ask[0]] + v.freqs2[v.ask[0]]) * 360) / (v.N + v.N2);
+
+function answerOther(v: V) {
+  const cats = v.ctx.cats.slice(0, v.freqs.length);
+  if (v.tier === 'KS3') {
+    if (v.level === 'foundational') return [{ text: `${360 / v.N}°` }, { text: cats.map((c, i) => `${c} ${deg(v.freqs[i], v.N)}°`).join(', ') }];
+    if (v.level === 'core') return [{ text: int(v.freqs[v.ask[0]]) }, { text: int(v.freqs[v.ask[1]] - v.freqs[v.third!]) }];
+    return [{ text: int(v.N) }];
+  }
+  if (v.level === 'foundational') return [{ text: int(v.freqs[v.ask[1]]) }];
+  if (v.level === 'core') return [{ text: int(v.freqs[v.ask[0]]) }];
+  return [{ text: `${combined(v)}°` }];
+}
+
+function schemeOther(v: V) {
+  const cats = v.ctx.cats.slice(0, v.freqs.length);
+  const who = v.ctx.who;
+  const u = 360 / v.N;
+  if (v.tier === 'KS3') {
+    if (v.level === 'foundational') {
+      return [
+        [step('B1', `360 ${DIV} ${v.N} = ${u}°`, `The whole circle is 360°, shared between ${v.N} ${who}.`)],
+        [step('M1', `e.g. ${cats[0]}: ${v.freqs[0]} ${TIMES} ${u} = ${deg(v.freqs[0], v.N)}°`, 'Multiply each frequency by the angle for one person.'), step('A1', cats.map((c, i) => `${c} ${deg(v.freqs[i], v.N)}°`).join(', '), `Check: ${cats.map((_, i) => deg(v.freqs[i], v.N)).join(' + ')} = 360°.`)],
+      ];
+    }
+    if (v.level === 'core') {
+      const [a, b] = v.ask;
+      const c = v.third!;
+      return [
+        [step('M1', `360 ${DIV} ${v.N} = ${u}° for each person; ${deg(v.freqs[a], v.N)} ${DIV} ${u}`, 'Work out the angle for one person, then see how many of those fit in the sector.'), step('A1', int(v.freqs[a]), 'Check: it should be the same fraction of the total as the angle is of 360°.')],
+        [step('M1', `${deg(v.freqs[b], v.N)} ${MINUS} ${deg(v.freqs[c], v.N)} = ${deg(v.freqs[b] - v.freqs[c], v.N)}°, and ${deg(v.freqs[b] - v.freqs[c], v.N)} ${DIV} ${u}`, 'Find the difference in the angles, then turn it into people.'), step('A1', int(v.freqs[b] - v.freqs[c]), 'Or work out both numbers and subtract.')],
+      ];
+    }
+    const [a, b] = v.ask;
+    const diff = v.freqs[a] - v.freqs[b];
+    return [
+      [
+        step('P1', `${deg(v.freqs[a], v.N)} ${MINUS} ${deg(v.freqs[b], v.N)} = ${deg(diff, v.N)}°`, 'The difference between the two angles represents the extra people.'),
+        step('P1', `${deg(diff, v.N)} ${DIV} ${diff} = ${u}° for each person`, `${deg(diff, v.N)}° stands for ${diff} people.`),
+        step('A1', `360 ${DIV} ${u} = ${v.N}`, 'The whole circle stands for everyone.'),
+      ],
+    ];
+  }
+  if (v.level === 'foundational') {
+    const [i0, i1] = v.ask;
+    const [d0, d1] = v.d!;
+    const x = deg(v.freqs[i0], v.N);
+    const rest = v.freqs.map((f, j) => (j === i0 || j === i1 || j === v.third ? 0 : deg(f, v.N)))[v.freqs.findIndex((_, j) => j !== i0 && j !== i1 && j !== v.third)];
+    const K = d0 + d1 + rest;
+    const a1 = deg(v.freqs[i1], v.N);
+    return [
+      [
+        step('P1', `$x + 2x${signed(d0)} + x${signed(d1)} + ${rest} = 360$`.replace(/−/g, '-'), 'The angles in a pie chart add up to 360°.'),
+        step('P1', `$4x${signed(K)} = 360$`.replace(/−/g, '-') + `, so $x$ = ${360 - K} ${DIV} 4 = ${x}`, 'Collect the x terms and the numbers, then solve.'),
+        step('P1', `${cats[i1]}: 2 ${TIMES} ${x}${signed(d0)} = ${a1}°`, 'Substitute x back into the expression for this angle.'),
+        step('A1', `${a1} ${DIV} (360 ${DIV} ${v.N}) = ${a1} ${DIV} ${u} = ${v.freqs[i1]}`, `Each ${who === 'students' ? 'student' : 'person'} is ${u}°.`),
+      ],
+    ];
+  }
+  if (v.level === 'core') {
+    const [i, j] = v.ask;
+    const g = gcdInt(v.freqs[i], v.freqs[j]);
+    const [p, q] = [v.freqs[i] / g, v.freqs[j] / g];
+    const s = deg(v.freqs[i] + v.freqs[j], v.N);
+    const shown = v.freqs.map((f, x) => (x === i || x === j ? 0 : deg(f, v.N))).filter((a) => a > 0);
+    const c = v.third!;
+    const ac = deg(v.freqs[c], v.N);
+    return [
+      [
+        step('P1', `360 ${MINUS} ${shown.join(` ${MINUS} `)} = ${s}°`, `${cats[i]} and ${cats[j]} share what is left of the 360°.`),
+        step('P1', `${s} ${DIV} ${p + q} = ${s / (p + q)}, ${s / (p + q)} ${TIMES} ${p} = ${deg(v.freqs[i], v.N)}°`, `Share ${s}° in the ratio ${p} : ${q}.`),
+        step('P1', `${ac}° is ${v.freqs[c]} ${who}, so each one is ${ac} ${DIV} ${v.freqs[c]} = ${u}°`, 'Use the sector with a known number to find the angle for one person.'),
+        step('A1', `${deg(v.freqs[i], v.N)} ${DIV} ${u} = ${v.freqs[i]}`, 'Turn the angle into a number of people.'),
+      ],
+    ];
+  }
+  const i = v.ask[0];
+  const [a1, a2] = [deg(v.freqs[i], v.N), deg(v.freqs2[i], v.N2)];
+  const f = v.freqs[i] + v.freqs2[i];
+  const T = v.N + v.N2;
+  const fr = Q.of(f, T);
+  return [
+    [
+      step('P1', `Year 7: ${a1} ${DIV} ${360 / v.N} = ${v.freqs[i]}`, `In Year 7 each student is 360 ÷ ${v.N} = ${360 / v.N}°.`),
+      step('P1', `Year 11: ${a2} ${DIV} ${360 / v.N2} = ${v.freqs2[i]}`, `In Year 11 each student is 360 ÷ ${v.N2} = ${360 / v.N2}°.`),
+      step('P1', `${v.freqs[i]} + ${v.freqs2[i]} = ${f} out of ${v.N} + ${v.N2} = ${T}: $\\frac{${f}}{${T}}${fr.n === BigInt(f) ? '' : ` = ${frac(fr).replace(/\$/g, '')}`}$`, 'Combine the numbers of students, not the angles.'),
+      step('A1', `$${frac(fr).replace(/\$/g, '')} \\times 360 = ${combined(v)}$°`, 'The fraction of all the students, as a fraction of 360°.'),
+    ],
+  ];
+}
+
+function checkOther(v: V, answers: { text: string }[]): string[] {
+  const p: string[] = [];
+  const angles = v.freqs.map((f) => Q.of(f * 360, v.N));
+  if (v.tier === 'KS3') {
+    if (v.level === 'foundational') {
+      // Each angle is the same fraction of 360° as the frequency is of the total.
+      const got = (answers[1].text.match(/(\d+)°/g) ?? []).map((x) => Number(x.replace('°', '')));
+      if (got.length !== v.freqs.length || got.reduce((a, b) => a + b, 0) !== 360 || got.some((a, i) => a * v.N !== 360 * v.freqs[i])) p.push('angles');
+      if (Number(answers[0].text.replace('°', '')) * v.N !== 360) p.push('one person');
+      return p;
+    }
+    if (v.level === 'core') {
+      const want = angles[v.ask[0]].div(360).mul(v.N);
+      if (!want.eq(Number(answers[0].text))) p.push('count');
+      if (!angles[v.ask[1]].sub(angles[v.third!]).div(360).mul(v.N).eq(Number(answers[1].text))) p.push('difference');
+      return p;
+    }
+    // k people ↔ the difference in angle, so the total is 360 × k ÷ difference.
+    const k = v.freqs[v.ask[0]] - v.freqs[v.ask[1]];
+    if (!Q.of(360 * k).div(angles[v.ask[0]].sub(angles[v.ask[1]])).eq(Number(answers[0].text.replace(/\s/g, '')))) p.push('total');
+    return p;
+  }
+  if (v.level === 'foundational') {
+    // Search x from the table of angles, then read the sector.
+    const [d0, d1] = v.d!;
+    const restIdx = v.freqs.findIndex((_, j) => j !== v.ask[0] && j !== v.ask[1] && j !== v.third);
+    const xs: number[] = [];
+    for (let x = 1; x < 360; x++) if (x + 2 * x + d0 + x + d1 + angles[restIdx].toNumber() === 360) xs.push(x);
+    if (xs.length !== 1) return ['x'];
+    if (!Q.of(2 * xs[0] + d0, 360).mul(v.N).eq(Number(answers[0].text))) p.push('count');
+    return p;
+  }
+  if (v.level === 'core') {
+    // Angles: what is left, split p : q; people: scale by the known sector.
+    const [i, j] = v.ask;
+    const left = Q.of(360).sub(angles.reduce((s, a, x) => (x === i || x === j ? s : s.add(a)), Q.of(0)));
+    const g = gcdInt(v.freqs[i], v.freqs[j]);
+    const ai = left.mul(v.freqs[i] / g).div(v.freqs[i] / g + v.freqs[j] / g);
+    const people = ai.mul(v.freqs[v.third!]).div(angles[v.third!]);
+    if (!people.eq(Number(answers[0].text))) p.push('count');
+    return p;
+  }
+  const i = v.ask[0];
+  const y7 = angles[i].div(360).mul(v.N);
+  const y11 = Q.of(v.freqs2[i] * 360, v.N2).div(360).mul(v.N2);
+  if (!y7.add(y11).div(v.N + v.N2).mul(360).eq(Number(answers[0].text.replace('°', '')))) p.push('combined angle');
+  return p;
+}

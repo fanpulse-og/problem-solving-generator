@@ -1,5 +1,6 @@
-import { defineTemplate } from '../../engine/types';
-import { diagram, single, step, text } from '../../engine/blocks';
+import { defineTemplate, type Tier } from '../../engine/types';
+import { diagram, part, single, step, text } from '../../engine/blocks';
+import { evaluate } from '../../engine/evaluate';
 import { ensure } from '../../engine/format';
 
 /**
@@ -8,6 +9,10 @@ import { ensure } from '../../engine/format';
  * scale factor) and Set 23 1H Q10 (reflect, then rotate: describe the single
  * transformation). Images are made by applying exact integer maps; check()
  * re-reads the description from the answer text and applies it from scratch.
+ *
+ * Higher adds a second step to Practice and Apply: write the image of a general
+ * point (a, b) in terms of a and b, and describe the inverse transformation
+ * (B back onto A, including fractional and negative scale factors).
  */
 type Pt = [number, number];
 interface Map {
@@ -17,6 +22,7 @@ interface Map {
 }
 interface V {
   level: 'foundational' | 'core' | 'stretch';
+  tier: Tier;
   shape: number;
   A: Pt[]; // object
   steps: { kind: Kind; p: number[] }[]; // the transformation(s) applied, in order
@@ -183,7 +189,7 @@ export default defineTemplate<V>({
       const total = compose(mapOf(steps[0].kind, steps[0].p), mapOf(steps[1].kind, steps[1].p));
       ensure(describe(total) !== null, 'the result is a single simple transformation');
     }
-    const v: V = { level, shape, A, steps };
+    const v: V = { level, tier, shape, A, steps };
     const B = run(v, A, 1);
     const C = run(v, A);
     ensure(inGrid(A) && inGrid(B) && inGrid(C), 'everything on the grid');
@@ -203,6 +209,7 @@ export default defineTemplate<V>({
     const lab = (pts: Pt[], name: string) => ({ points: pts, closed: true, label: name, labelAt: labelPoint(v, pts, inside), shaded: name === 'A' });
     const paths = v.level === 'stretch' ? [lab(v.A, 'A')] : [lab(v.A, 'A'), lab(run(v, v.A), 'B')];
     const grid = diagram({ type: 'grid', x: [-LIM, LIM], y: [-LIM, LIM], square: true, xLabelEvery: 1, yLabelEvery: 1, paths });
+    if (v.level !== 'stretch' && v.tier === 'H') return { stem: [grid], parts: [part('a', v.level === 'foundational' ? 2 : 3, text('Describe fully the single transformation that maps shape A onto shape B.')), higherPart(v)] };
     if (v.level !== 'stretch') return { stem: [grid], parts: [single(v.level === 'foundational' ? 2 : 3, text('Describe fully the single transformation that maps shape A onto shape B.'))] };
     return {
       stem: [grid, text(`Shape A is ${stepWords(v.steps[0])} to give shape B.`), text(`Shape B is ${stepWords(v.steps[1])} to give shape C.`)],
@@ -211,10 +218,12 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'H' && v.level !== 'stretch') return [{ text: describe(total(v))! }, { text: higherAnswer(v) }];
     return [{ text: describe(total(v))! }];
   },
 
   markScheme(v) {
+    if (v.tier === 'H' && v.level !== 'stretch') return [...this.markScheme({ ...v, tier: 'F' }), higherScheme(v)];
     const d = describe(total(v))!;
     if (v.level === 'stretch') {
       const B = run(v, v.A, 1);
@@ -252,10 +261,11 @@ export default defineTemplate<V>({
     if (!m) return ['could not read the description'];
     const target = run(v, v.A);
     if (!sameSet(v.A.map((q) => apply(m, q)), target)) p.push('description does not map A onto the image');
+    if (v.tier === 'H' && v.level !== 'stretch') p.push(...higherCheck(v, answers[1].text));
     return p;
   },
 
-  key: (v) => `${v.A.map((q) => q.join(',')).join(' ')}|${v.steps.map((s) => s.kind + s.p).join(';')}`,
+  key: (v) => `${v.tier === 'H' ? 'H' : ''}|${v.A.map((q) => q.join(',')).join(' ')}|${v.steps.map((s) => s.kind + s.p).join(';')}`,
 });
 
 function total(v: V): Map {
@@ -312,4 +322,82 @@ function parse(s: string): Map | null {
     return { M: [k, 0, 0, k], t: [cx * (1 - k), cy * (1 - k)] };
   }
   return null;
+}
+
+// ---------------------------------------------------------------- Higher: a general point, and the inverse
+
+/** "6 - a", "b + 3", "-a": positive letter terms, then the number, then negative letter terms. */
+function lin(ca: number, cb: number, c: number): string {
+  const pos = [ca > 0 ? `${ca === 1 ? '' : ca}a` : '', cb > 0 ? `${cb === 1 ? '' : cb}b` : ''].filter(Boolean);
+  const neg = [ca < 0 ? `${ca === -1 ? '' : -ca}a` : '', cb < 0 ? `${cb === -1 ? '' : -cb}b` : ''].filter(Boolean);
+  let out = pos.join(' + ');
+  if (c !== 0) out = out ? `${out} ${c > 0 ? '+' : '-'} ${Math.abs(c)}` : `${c}`;
+  for (const t of neg) out = out ? `${out} - ${t}` : `-${t}`;
+  return out;
+}
+
+const kTex = (n: number, d: number) => {
+  const k = Math.abs(n / d);
+  const sign = n / d < 0 ? '-' : '';
+  return Number.isInteger(k) ? `${sign}${k}` : `$${sign}\\frac{1}{${Math.round(1 / k)}}$`;
+};
+
+function inverseWords(v: V): string {
+  const s = v.steps[0];
+  if (s.kind === 'rotate') {
+    const back = 360 - s.p[0];
+    return `Rotation ${back === 180 ? '180°' : back === 90 ? '90° anticlockwise' : '90° clockwise'} about ${ptTex([s.p[1], s.p[2]])}`;
+  }
+  return `Enlargement, scale factor ${kTex(s.p[1], s.p[0])}, centre ${ptTex([s.p[2], s.p[3]])}`;
+}
+
+function higherPart(v: V) {
+  if (v.level === 'foundational') return part('b', 1, text('Write down, in terms of $a$ and $b$, the coordinates of the image of the point $(a, b)$ under this transformation.'));
+  return part('b', 2, text('Describe fully the single transformation that maps shape B onto shape A.'));
+}
+
+function higherAnswer(v: V): string {
+  if (v.level === 'foundational') {
+    const m = total(v);
+    return `$(${lin(m.M[0], m.M[1], m.t[0])}, ${lin(m.M[2], m.M[3], m.t[1])})$`;
+  }
+  return inverseWords(v);
+}
+
+function higherScheme(v: V) {
+  if (v.level === 'foundational') {
+    const notes: Partial<Record<Kind, string>> = {
+      translate: 'A translation adds the same amounts to every x and every y.',
+      reflectX: 'The y-coordinate stays the same; x is as far past the mirror line as it was before it.',
+      reflectY: 'The x-coordinate stays the same; y is as far past the mirror line as it was before it.',
+      reflectYX: 'Reflecting in y = x swaps the coordinates.',
+      reflectYnegX: 'Reflecting in y = −x swaps the coordinates and changes both signs.',
+    };
+    return [step('B1', `$(a, b) \\to ${higherAnswer(v).slice(1, -1)}$`, `${notes[v.steps[0].kind] ?? ''} Test it on a corner of A.`)];
+  }
+  const d = inverseWords(v);
+  const [what, where] = d.split(/,? (?=about|centre)/);
+  const s = v.steps[0];
+  return [
+    step('B1', what, s.kind === 'rotate' ? 'To undo a rotation, turn the same angle the other way (180° undoes itself).' : `To undo an enlargement by scale factor k, enlarge by scale factor 1 ÷ k: here 1 ÷ ${kTex(s.p[0], s.p[1]).replace(/\$/g, '')}.`),
+    step('B1', where, 'The centre does not change.'),
+  ];
+}
+
+function higherCheck(v: V, shown: string): string[] {
+  if (v.level === 'foundational') {
+    // Substitute numbers for a and b and compare with the transformation applied to that point.
+    const m = /^\$\((.+), (.+)\)\$$/.exec(shown);
+    if (!m) return ['general point format'];
+    const T = total(v);
+    for (const [a, b] of [[2, 5], [-3, 1], [7, -4]]) {
+      const [x, y] = apply(T, [a, b]);
+      if (Math.abs(evaluate(m[1], { a, b }) - x) > 1e-9 || Math.abs(evaluate(m[2], { a, b }) - y) > 1e-9) return ['general point'];
+    }
+    return [];
+  }
+  const inv = parse(shown);
+  if (!inv) return ['could not read the inverse'];
+  const round = (ps: Pt[]) => ps.map(([x, y]) => [Math.round(x * 1e6) / 1e6, Math.round(y * 1e6) / 1e6] as Pt);
+  return sameSet(round(run(v, v.A).map((q) => apply(inv, q))), v.A) ? [] : ['inverse does not map B onto A'];
 }

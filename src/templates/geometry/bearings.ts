@@ -1,5 +1,6 @@
-import { defineTemplate } from '../../engine/types';
-import { lines, part, step, text } from '../../engine/blocks';
+import { defineTemplate, type Tier } from '../../engine/types';
+import type { Rng } from '../../engine/rng';
+import { lines, part, single, step, text } from '../../engine/blocks';
 import { ensure, roundFloatDp } from '../../engine/format';
 
 /**
@@ -7,9 +8,17 @@ import { ensure, roundFloatDp } from '../../engine/format';
  * bearing of A from B), Set 23 2H Q10 (a ship sails 12 km on a bearing of
  * 050°: how far east?) and Set 24 2H Q18 (two legs at right angles: distance
  * and bearing back to the start). check() works in coordinates.
+ *
+ * Foundation and Higher ask different questions. Foundational: F finds back
+ * bearings; H uses an isosceles triangle (AB = AC) to find the bearing of C
+ * from B. Core and stretch keep the Higher questions (Set 23 2H Q10, Set 24 2H
+ * Q18); Foundation instead finds angle ABC from two bearings (north lines
+ * are parallel), and sails due east/west then due north/south (Pythagoras and
+ * tan, then the bearing of C from A).
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
+  tier?: Tier;
   b1: number; // bearings in degrees
   b2: number;
   d1: number; // km
@@ -46,7 +55,9 @@ export default defineTemplate<V>({
   calculator: 'calc',
 
   generate({ rng, level, tier }) {
-    const base: V = { level, b1: 0, b2: 0, d1: 0, d2: 0 };
+    if (tier === 'H' && level === 'foundational') return isoTriangle(rng);
+    if (tier === 'F' && level !== 'foundational') return foundation(rng, level);
+    const base: V = { level, tier, b1: 0, b2: 0, d1: 0, d2: 0 };
     if (level === 'foundational') {
       const b1 = rng.step(10, 170, 5);
       const b2 = rng.step(190, 350, 5);
@@ -77,10 +88,12 @@ export default defineTemplate<V>({
   },
 
   validate(v) {
+    if (isOther(v)) return [];
     return v.level === 'stretch' && (v.b2 - v.b1 + 360) % 360 !== 90 ? ['legs must be at right angles'] : [];
   },
 
   render(v) {
+    if (isOther(v)) return renderOther(v);
     if (v.level === 'foundational') {
       return {
         stem: [],
@@ -110,6 +123,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (isOther(v)) return answerOther(v);
     if (v.level === 'foundational') return [{ text: `${three(back(v.b1))}°` }, { text: `${three(back(v.b2))}°` }];
     if (v.level === 'core') {
       const [e, n] = en(v.d1, v.b1);
@@ -120,6 +134,7 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (isOther(v)) return schemeOther(v);
     if (v.level === 'foundational') {
       const one = (b: number) => [
         step('M1', b < 180 ? `${three(b)} + 180` : `${three(b)} − 180`, 'Draw a north line at the second point: the back bearing differs by 180°.'),
@@ -148,6 +163,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (isOther(v)) return checkOther(v, answers);
     const p: string[] = [];
     const num = (s: string) => parseFloat(s);
     if (v.level === 'foundational') {
@@ -173,5 +189,144 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.b1}|${v.b2}|${v.d1}|${v.d2}`,
+  key: (v) => `${isOther(v) ? v.tier : ''}|${v.b1}|${v.b2}|${v.d1}|${v.d2}`,
 });
+
+// ---------------------------------------------------------------- Higher foundational, Foundation core and stretch
+
+const isOther = (v: V) => (v.tier === 'H' && v.level === 'foundational') || (v.tier === 'F' && v.level !== 'foundational');
+const mod360 = (x: number) => ((x % 360) + 360) % 360;
+/** Bearing of the direction (east e, north n). */
+const bearingOf = (e: number, n: number) => mod360((Math.atan2(e, n) * 180) / Math.PI);
+
+/** Higher foundational: AB = AC, bearings of B and C from A are b1 and b2. */
+function isoTriangle(rng: Rng): V {
+  const b1 = rng.step(10, 200, 5);
+  const diff = rng.step(30, 140, 10);
+  return { level: 'foundational', tier: 'H', b1, b2: b1 + diff, d1: 0, d2: 0 };
+}
+const baseAngle = (v: V) => (180 - (v.b2 - v.b1)) / 2;
+/** Bearing of C from B: the bearing of A from B, turned anticlockwise by angle ABC. */
+const cFromB = (v: V) => mod360(v.b1 + 180 - baseAngle(v));
+
+/** Foundation angle ABC from the bearing of B from A (b1) and of C from B (b2). */
+const angleB = (v: V) => {
+  const d = mod360(v.b1 + 180 - v.b2);
+  return d > 180 ? 360 - d : d;
+};
+
+function foundation(rng: Rng, level: V['level']): V {
+  if (level === 'core') {
+    const b1 = rng.step(20, 160, 5);
+    const b2 = rng.step(20, 340, 5);
+    const v: V = { level, tier: 'F', b1, b2, d1: 0, d2: 0 };
+    ensure(angleB(v) >= 30 && angleB(v) <= 160 && b2 % 90 !== 0, 'a clear angle at B');
+    return v;
+  }
+  // Due east or west for d1 km, then due north or south for d2 km.
+  const d1 = rng.int(3, 25);
+  const d2 = rng.int(3, 25);
+  ensure(d1 !== d2, 'different legs');
+  const v: V = { level, tier: 'F', b1: rng.pick([90, 270]), b2: rng.pick([0, 180]), d1, d2 };
+  const [e, n] = endPoint(v);
+  ensure(!/\.0$/.test(roundFloatDp(Math.hypot(e, n), 1)), 'no trailing zero');
+  const b = bearingOf(e, n);
+  ensure(Math.abs(b - Math.floor(b) - 0.5) > 0.01, 'bearing not on a rounding boundary');
+  return v;
+}
+const endPoint = (v: V) => [v.d1 * (v.b1 === 90 ? 1 : -1), v.d2 * (v.b2 === 0 ? 1 : -1)];
+const compass = (b: number) => ({ 0: 'north', 90: 'east', 180: 'south', 270: 'west' })[b as 0 | 90 | 180 | 270];
+
+function renderOther(v: V) {
+  if (v.tier === 'H') {
+    return {
+      stem: lines('$A$, $B$ and $C$ are three points.', '$AB = AC$', `The bearing of $B$ from $A$ is ${three(v.b1)}°`, `The bearing of $C$ from $A$ is ${three(v.b2)}°`),
+      parts: [single(3, text('Work out the bearing of $C$ from $B$.'), text('You must show your working.'))],
+    };
+  }
+  if (v.level === 'core') {
+    return {
+      stem: lines(`The bearing of $B$ from $A$ is ${three(v.b1)}°`, `The bearing of $C$ from $B$ is ${three(v.b2)}°`),
+      parts: [single(3, text('Work out the size of angle $ABC$.'), text('Give a reason for each stage of your working.'))],
+    };
+  }
+  return {
+    stem: lines(`A boat sails ${v.d1} km due ${compass(v.b1)} from $A$ to $B$.`, `The boat then sails ${v.d2} km due ${compass(v.b2)} from $B$ to $C$.`),
+    parts: [
+      part('a', 2, text('Work out the distance $AC$.'), text('Give your answer correct to 1 decimal place.')),
+      part('b', 3, text('Work out the bearing of $C$ from $A$.'), text('Give your answer to the nearest degree.')),
+    ],
+  };
+}
+
+function answerOther(v: V) {
+  if (v.tier === 'H') return [{ text: `${three(cFromB(v))}°` }];
+  if (v.level === 'core') return [{ text: `${angleB(v)}°` }];
+  const [e, n] = endPoint(v);
+  return [{ text: `${roundFloatDp(Math.hypot(e, n), 1)} km` }, { text: `${three(Math.round(bearingOf(e, n)) % 360)}°` }];
+}
+
+function schemeOther(v: V) {
+  if (v.tier === 'H') {
+    const back = mod360(v.b1 + 180);
+    return [
+      [
+        step('M1', `Angle $BAC$ = ${three(v.b2)}° − ${three(v.b1)}° = ${v.b2 - v.b1}°`, 'The angle between the two directions from A.'),
+        step('M1', `Angle $ABC$ = (180° − ${v.b2 - v.b1}°) ÷ 2 = ${baseAngle(v)}°; bearing of $A$ from $B$ = ${three(back)}°`, 'Triangle ABC is isosceles, so the base angles are equal. The back bearing differs by 180°.'),
+        step('A1', `${three(back)}° − ${baseAngle(v)}° = ${three(cFromB(v))}°`, 'From B, C is anticlockwise from A: draw a sketch with a north line at B to check.'),
+      ],
+    ];
+  }
+  if (v.level === 'core') {
+    const back = mod360(v.b1 + 180);
+    return [
+      [
+        step('M1', `Bearing of $A$ from $B$ = ${three(v.b1)}° + 180° = ${three(back)}°`, 'The north lines at A and B are parallel: the back bearing differs by 180° (co-interior angles add up to 180°).'),
+        step('M1', `${three(Math.max(back, v.b2))}° − ${three(Math.min(back, v.b2))}° = ${Math.abs(back - v.b2)}°${Math.abs(back - v.b2) > 180 ? `, 360° − ${Math.abs(back - v.b2)}°` : ''}`, 'Angle ABC is the angle between the directions from B to A and from B to C.'),
+        step('C1', `Angle $ABC$ = ${angleB(v)}°`, 'Reasons: angles in a full turn add up to 360°; bearings are measured clockwise from north.'),
+      ],
+    ];
+  }
+  const [e, n] = endPoint(v);
+  const dist = Math.hypot(e, n);
+  const theta = (Math.atan(v.d1 / v.d2) * 180) / Math.PI;
+  const brg = Math.round(bearingOf(e, n)) % 360;
+  const adjust = e > 0 ? (n > 0 ? `${tr(theta, 2)}…°` : `180° − ${tr(theta, 2)}…°`) : n > 0 ? `360° − ${tr(theta, 2)}…°` : `180° + ${tr(theta, 2)}…°`;
+  return [
+    [step('M1', `$AC^2 = ${v.d1}^2 + ${v.d2}^2 = ${v.d1 * v.d1 + v.d2 * v.d2}$`, 'East–west and north–south are at right angles, so use Pythagoras.'), step('A1', `${roundFloatDp(dist, 1)} km`, `√${v.d1 * v.d1 + v.d2 * v.d2} = ${tr(dist, 3)}…`)],
+    [
+      step('M1', `$\\tan^{-1}\\left(\\frac{${v.d1}}{${v.d2}}\\right) = ${tr(theta, 2)}…°$`, `The angle at A between the ${n > 0 ? 'north' : 'south'} line and AC: opposite ${v.d1}, adjacent ${v.d2}.`),
+      step('M1', `Bearing = ${adjust}`, 'Sketch the north line at A and measure clockwise from north.'),
+      step('A1', `${three(brg)}°`, 'Nearest degree, written with three figures.'),
+    ],
+  ];
+}
+
+function checkOther(v: V, answers: { text: string }[]): string[] {
+  const p: string[] = [];
+  const num = (s: string) => parseFloat(s);
+  if (v.tier === 'H') {
+    // Coordinates: B and C at distance 1 from A, then the direction from B to C.
+    const [eb, nb] = en(1, v.b1);
+    const [ec, nc] = en(1, v.b2);
+    const b = bearingOf(ec - eb, nc - nb);
+    if (Math.abs(num(answers[0].text) - b) > 1e-6) p.push('bearing of C from B');
+    return p;
+  }
+  if (v.level === 'core') {
+    // Angle between the vectors B→A and B→C from the dot product.
+    const [ea, na] = en(1, back(v.b1));
+    const [ec, nc] = en(1, v.b2);
+    const ang = (Math.acos(Math.max(-1, Math.min(1, ea * ec + na * nc))) * 180) / Math.PI;
+    if (Math.abs(num(answers[0].text) - ang) > 1e-6) p.push('angle ABC');
+    return p;
+  }
+  // Walk the two legs with the bearing formula, then measure from A.
+  const [e1, n1] = en(v.d1, v.b1);
+  const [e2, n2] = en(v.d2, v.b2);
+  const dist = Math.sqrt((e1 + e2) ** 2 + (n1 + n2) ** 2);
+  if (Math.abs(num(answers[0].text) - dist) > 0.05 + 1e-9) p.push('distance');
+  const b = mod360(90 - (Math.atan2(n1 + n2, e1 + e2) * 180) / Math.PI);
+  if (Math.abs(((num(answers[1].text) - b + 540) % 360) - 180) > 0.5 + 1e-9) p.push('bearing');
+  return p;
+}

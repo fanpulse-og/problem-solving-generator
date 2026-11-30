@@ -50,6 +50,22 @@ Start from [`src/templates/_skeleton.ts`](../src/templates/_skeleton.ts).
 - Edexcel style has no full stop after a line ending in a number. `sentence(s)` handles it.
 - Names come from `names(rng, n)`. Contexts belong in `src/contexts/scenarios.ts`, so one template can be reskinned many ways.
 
+## Different questions at each tier
+
+A template offered at both Foundation and Higher must ask a different question at
+each, not the same one with other numbers (KS3 may stay close to Foundation). Branch on
+`tier` in `generate` and keep it in the vars. Ways to make a tier version different:
+
+- change the unknown or work in reverse
+- add steps or link to another topic
+- give an algebraic or "show that" form
+- scaffold the KS3 version with lead-in parts
+
+`tests/tier-variety.test.ts` feeds the same random numbers to Foundation and Higher and fails
+if more than 20% of the questions read the same once the numbers are blanked out.
+`npx vite-node scripts/tier-overlap.ts <id>` shows the figures. The test is only a
+floor: a changed noun or number range is not a different question.
+
 ## Skill drills
 
 Skill drills (`src/templates/skills/`) are short practice on one technique: four
@@ -79,7 +95,9 @@ if marks don't match the mark-scheme steps, if any KaTeX fails to render, if
 `NaN` or `undefined` appears, or if the punctuation breaks house style.
 
 When you add a template, also add a matching function to `CHECKS` in
-`scripts/crosscheck.py`. It should solve the question from the given values only.
+`scripts/crosscheck.py`, or to a `CHECKS` dict in any `scripts/crosscheck_*.py`
+(those files are loaded too, and override entries of the same id). It should solve
+the question from the given values only.
 
 ## Asking Claude Code for more templates
 

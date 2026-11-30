@@ -1,4 +1,5 @@
-import { defineTemplate } from '../../engine/types';
+import { defineTemplate, type Tier } from '../../engine/types';
+import type { Rng } from '../../engine/rng';
 import { diagram, part, single, step, text, DIV, TIMES } from '../../engine/blocks';
 import { clock, dec, ensure, frac } from '../../engine/format';
 import { Q } from '../../engine/rational';
@@ -10,9 +11,18 @@ import { names } from '../../contexts/names';
  * examiner report says students misread the axis scales and forgot to change
  * minutes to hours, so every reading here sits on a grid line and the notes
  * spell out the time conversion.
+ *
+ * Higher uses speed–time graphs instead (A15: gradients and areas): the
+ * acceleration and the distance while speeding up; the average speed for the
+ * whole journey from the area under the graph; and, with no graph drawn, the
+ * top speed from the total time and distance.
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
+  tier?: Tier;
+  top?: number; // Higher: top speed (m/s)
+  t2?: number; // Higher: seconds at the top speed
+  veh?: string;
   name: string;
   other: string;
   mode: number; // 0 cycles, 1 walks
@@ -46,7 +56,8 @@ export default defineTemplate<V>({
   styleByLevel: { core: 'decide', stretch: 'decide' },
   calculator: 'non-calc',
 
-  generate({ rng, level }) {
+  generate({ rng, level, tier }) {
+    if (tier === 'H') return generateHigher(rng, level);
     const [name, other] = names(rng, 2);
     const mode = rng.int(0, 1);
     const M = MODES[mode];
@@ -65,7 +76,7 @@ export default defineTemplate<V>({
     const stay = rng.step(10, 40, 5);
     ensure(t1 + stay + t3 <= 120, 'fits on the graph');
     const start = rng.step(7 * 60, 15 * 60, 10);
-    const v: V = { level, name, other, mode, start, t1, d, stay, t3, at: 0, late: 0, vb: 0 };
+    const v: V = { level, tier, name, other, mode, start, t1, d, stay, t3, at: 0, late: 0, vb: 0 };
     if (level === 'foundational') {
       const ats = Array.from({ length: t1 / 5 - 1 }, (_, i) => (i + 1) * 5).filter((t) => Number.isInteger(((v1 * t) / 60) / M.dStep));
       ensure(ats.length > 0, 'a readable point on the way out');
@@ -86,10 +97,12 @@ export default defineTemplate<V>({
   },
 
   validate(v) {
+    if (v.tier === 'H') return v.top! > 0 && v.t1 > 0 && v.t3 > 0 ? [] : ['legs'];
     return v.t1 > 0 && v.t3 > 0 ? [] : ['legs'];
   },
 
   render(v) {
+    if (v.tier === 'H') return renderHigher(v);
     const M = MODES[v.mode];
     const T = v.t1 + v.stay + v.t3;
     const xMax = Math.ceil((T + 5) / 10) * 10;
@@ -128,6 +141,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'H') return answerHigher(v);
     const v1 = speed(v.d, v.t1);
     const v3 = speed(v.d, v.t3);
     if (v.level === 'foundational') return [{ text: `${v.stay} minutes` }, { text: `${dec(v1.mul(v.at).div(60))} km` }, { text: `${dec(v1)} km/h` }];
@@ -138,6 +152,7 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.tier === 'H') return schemeHigher(v);
     const M = MODES[v.mode];
     const v1 = speed(v.d, v.t1);
     const v3 = speed(v.d, v.t3);
@@ -170,6 +185,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier === 'H') return checkHigher(v, answers);
     const p: string[] = [];
     // Gradients from the plotted points (km per minute × 60).
     const pts: [number, number][] = [[0, 0], [v.t1, v.d], [v.t1 + v.stay, v.d], [v.t1 + v.stay + v.t3, 0]];
@@ -191,5 +207,128 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.mode}|${v.start}|${v.t1}|${v.d}|${v.stay}|${v.t3}|${v.at}|${v.late}|${v.vb}`,
+  key: (v) => `${v.tier === 'H' ? `H|${v.top}|${v.t2}|` : ''}${v.mode}|${v.start}|${v.t1}|${v.d}|${v.stay}|${v.t3}|${v.at}|${v.late}|${v.vb}`,
 });
+
+// ---------------------------------------------------------------- Higher: speed–time graphs
+
+const VEHICLES = [
+  { veh: 'car', tops: [10, 12, 15, 16, 20] },
+  { veh: 'cyclist', tops: [4, 5, 6, 8] },
+  { veh: 'tram', tops: [8, 10, 12, 15] },
+];
+const totalT = (v: V) => v.t1 + v.t2! + v.t3;
+/** Distance = area under the speed–time graph (a trapezium). */
+const distance = (v: V) => Q.of((totalT(v) + v.t2!) * v.top!, 2);
+
+function generateHigher(rng: Rng, level: V['level']): V {
+  const [name, other] = names(rng, 2);
+  const V0 = rng.pick(VEHICLES);
+  const top = rng.pick(V0.tops);
+  const t1 = rng.pick([5, 10, 15, 20]);
+  const t2 = rng.step(10, 40, 5);
+  const t3 = rng.pick([5, 10, 15, 20]);
+  const v: V = { level, tier: 'H', name, other, mode: 0, start: 0, t1, d: 0, stay: 0, t3, at: 0, late: 0, vb: 0, top, t2, veh: V0.veh };
+  ensure(t1 !== t3, 'different rates of speeding up and slowing down');
+  if (level === 'foundational') ensure(Q.of(top, t1).terminatesWithin(2), 'a tidy acceleration');
+  if (level === 'core') ensure(distance(v).div(totalT(v)).terminatesWithin(2), 'a tidy average speed');
+  if (level === 'stretch') ensure(distance(v).isInt(), 'a whole number of metres');
+  return v;
+}
+
+function renderHigher(v: V) {
+  const T = totalT(v);
+  const xMax = Math.ceil((T + 5) / 10) * 10;
+  const big = v.top! > 12;
+  const graph = diagram({
+    type: 'grid',
+    x: [0, xMax],
+    y: [0, v.top! + (big ? 4 : 2)],
+    xStep: 5,
+    yStep: big ? 2 : 1,
+    xLabelEvery: xMax > 60 ? 20 : 10,
+    yLabelEvery: big ? 4 : 2,
+    xLabel: 'Time (seconds)',
+    yLabel: 'Speed (m/s)',
+    paths: [{ points: [[0, 0], [v.t1, v.top!], [v.t1 + v.t2!, v.top!], [T, 0]], dots: false }],
+  });
+  const intro = [text(`A ${v.veh} starts from rest and travels in a straight line.`), text(`Here is the speed–time graph for the ${v.veh}’s journey.`), graph];
+  if (v.level === 'foundational') {
+    return {
+      stem: intro,
+      parts: [part('a', 2, text(`Work out the acceleration of the ${v.veh} during the first ${v.t1} seconds.`)), part('b', 2, text(`Work out the distance the ${v.veh} travels in the first ${v.t1} seconds.`))],
+    };
+  }
+  if (v.level === 'core') {
+    return { stem: intro, parts: [single(4, text(`Work out the average speed of the ${v.veh} for the whole journey.`), text('Give your answer in metres per second.'))] };
+  }
+  return {
+    stem: [
+      text(`A ${v.veh} starts from rest and travels in a straight line.`),
+      text(`It speeds up at a constant rate for ${v.t1} seconds until it reaches a speed of $V$ m/s.`),
+      text(`It then travels at $V$ m/s before slowing down at a constant rate for the last ${v.t3} seconds, until it stops.`),
+      text(`The whole journey takes ${T} seconds and the ${v.veh} travels ${dec(distance(v))} metres.`),
+    ],
+    parts: [single(4, text('Work out the value of $V$'), text('You must show your working.'))],
+  };
+}
+
+function answerHigher(v: V) {
+  if (v.level === 'foundational') return [{ text: `${dec(Q.of(v.top!, v.t1))} m/s²` }, { text: `${dec(Q.of(v.t1 * v.top!, 2))} m` }];
+  if (v.level === 'core') return [{ text: `${dec(distance(v).div(totalT(v)))} m/s` }];
+  return [{ text: `$V = ${v.top}$` }];
+}
+
+function schemeHigher(v: V) {
+  const T = totalT(v);
+  const top = v.top!;
+  const D = distance(v);
+  if (v.level === 'foundational') {
+    return [
+      [step('M1', `${top} ${DIV} ${v.t1}`, 'Acceleration = gradient of the graph = change in speed ÷ time.'), step('A1', `${dec(Q.of(top, v.t1))} m/s²`, 'The units are metres per second per second.')],
+      [step('M1', `$\\frac{1}{2} \\times ${v.t1} \\times ${top}$`, 'Distance = area under the graph: here a triangle.'), step('A1', `${dec(Q.of(v.t1 * top, 2))} m`, 'Half of base × height.')],
+    ];
+  }
+  if (v.level === 'core') {
+    return [
+      [
+        step('P1', `$\\frac{1}{2} \\times ${v.t1} \\times ${top} + ${v.t2} \\times ${top} + \\frac{1}{2} \\times ${v.t3} \\times ${top}$`, 'Distance = area under the graph: two triangles and a rectangle (or one trapezium).'),
+        step('P1', `= ${dec(D)} m`, `Or use the trapezium: $\\frac{1}{2}(${T} + ${v.t2}) \\times ${top}$`),
+        step('P1', `${dec(D)} ${DIV} ${T}`, 'Average speed = total distance ÷ total time.'),
+        step('A1', `${dec(D.div(T))} m/s`, 'It must be less than the top speed.'),
+      ],
+    ];
+  }
+  const mid = T - v.t1 - v.t3;
+  return [
+    [
+      step('P1', `Time at $V$ m/s $= ${T} - ${v.t1} - ${v.t3} = ${mid}$ seconds`, 'Sketch the graph: speed up, steady speed, slow down.'),
+      step('P1', `$\\frac{1}{2}(${T} + ${mid}) \\times V = ${dec(D)}$`, `The distance is the area under the graph: a trapezium with parallel sides ${T} and ${mid}.`),
+      step('P1', `$${(T + mid) / 2}V = ${dec(D)}$`, 'Simplify, then divide.'),
+      step('A1', `$V = ${top}$`, `Check: ½ × ${v.t1} × ${top} + ${mid} × ${top} + ½ × ${v.t3} × ${top} = ${dec(D)}`),
+    ],
+  ];
+}
+
+function checkHigher(v: V, answers: { text: string }[]): string[] {
+  const p: string[] = [];
+  const T = totalT(v);
+  // Speed read from the graph at time t; distance by the trapezium rule over each second (exact for straight segments).
+  const speedAt = (t: number, top: number) => (t <= v.t1 ? Q.of(top * t, v.t1) : t <= v.t1 + v.t2! ? Q.of(top) : Q.of(top * (T - t), v.t3));
+  const dist = (top: number, upTo = T) => {
+    let s = Q.of(0);
+    for (let t = 0; t < upTo; t++) s = s.add(speedAt(t, top).add(speedAt(t + 1, top)).div(2));
+    return s;
+  };
+  if (v.level === 'foundational') {
+    if (answers[0].text !== `${dec(speedAt(1, v.top!))} m/s²`) p.push('acceleration');
+    if (answers[1].text !== `${dec(dist(v.top!, v.t1))} m`) p.push('distance');
+  } else if (v.level === 'core') {
+    if (answers[0].text !== `${dec(dist(v.top!).div(T))} m/s`) p.push('average speed');
+  } else {
+    const D = distance(v);
+    const hits = Array.from({ length: 60 }, (_, i) => i + 1).filter((top) => dist(top).eq(D));
+    if (hits.length !== 1 || answers[0].text !== `$V = ${hits[0]}$`) p.push('top speed');
+  }
+  return p;
+}

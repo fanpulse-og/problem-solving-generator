@@ -1,6 +1,7 @@
-import { defineTemplate } from '../../engine/types';
+import { defineTemplate, type MarkStep, type QuestionContent, type Tier } from '../../engine/types';
+import type { Rng } from '../../engine/rng';
 import { diagram, part, single, step, text, DIV, MINUS } from '../../engine/blocks';
-import { dec, ensure } from '../../engine/format';
+import { dec, ensure, reject } from '../../engine/format';
 import { Q } from '../../engine/rational';
 
 /**
@@ -10,6 +11,11 @@ import { Q } from '../../engine/rational';
  * regular polygons meeting at a point with no gaps.
  */
 interface V {
+  tier?: Tier;
+  ratio?: [number, number]; // H foundational: interior : exterior
+  alg?: [number, number, number, number, number]; // H core: interior ax + c, exterior bx + d, and x
+  extra?: number; // H stretch: polygon B has n + extra sides
+  diff?: number; // H stretch: exterior of A − exterior of B
   level: 'foundational' | 'core' | 'stretch';
   n: number; // sides (the answer for core/stretch)
   impossible: number; // core (b)
@@ -61,7 +67,8 @@ export default defineTemplate<V>({
   styleByLevel: { stretch: 'form-solve' },
   calculator: 'either',
 
-  generate({ rng, level }) {
+  generate({ rng, level, tier }) {
+    if (tier === 'H') return higher(rng, level);
     if (level === 'stretch') {
       const [m1, m2, n] = rng.pick(TRIPLES);
       return { level, n, impossible: 0, m1, m2 };
@@ -80,11 +87,12 @@ export default defineTemplate<V>({
   validate(v) {
     const p: string[] = [];
     if (v.n < 3) p.push('polygon needs 3 sides');
-    if (v.level === 'stretch' && !interior(v.m1).add(interior(v.m2)).add(interior(v.n)).eq(360)) p.push('angles must make 360°');
+    if (v.level === 'stretch' && v.tier !== 'H' && !interior(v.m1).add(interior(v.m2)).add(interior(v.n)).eq(360)) p.push('angles must make 360°');
     return p;
   },
 
   render(v) {
+    if (v.tier === 'H') return renderH(v);
     if (v.level === 'foundational') {
       return {
         stem: [text(`The diagram shows a regular polygon with ${v.n} sides.`), diagram({ type: 'polygon', points: regularPoints(v.n), notAccurate: false })],
@@ -109,6 +117,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'H') return [...(v.ratio ? [`${dec(Q.of(360, v.n))}°`] : []), v.extra ? `$n$ = ${v.n}` : `${v.n} sides`].map((t) => ({ text: t }));
     if (v.level === 'foundational') return [{ text: `${dec(Q.of(360, v.n))}°` }, { text: `${dec(interior(v.n))}°` }];
     if (v.level === 'core') {
       const ext = 180 - v.impossible;
@@ -118,6 +127,7 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.tier === 'H') return schemeH(v);
     if (v.level === 'foundational') {
       return [
         [step('M1', `360 ${DIV} ${v.n}`, 'The exterior angles of any polygon add up to 360°.'), step('A1', `${dec(Q.of(360, v.n))}°`, 'In a regular polygon they are all equal.')],
@@ -146,6 +156,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier === 'H') return checkH(v, answers.map((a) => a.text));
     const p: string[] = [];
     // Interior angle sum (n − 2) × 180 ÷ n, a different formula.
     const int2 = (n: number) => Q.of((n - 2) * 180, n);
@@ -162,9 +173,135 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.n}|${v.impossible}|${v.m1}|${v.m2}`,
+  key: (v) => `${v.tier === 'H' ? `H|${v.level}|${v.ratio}|${v.alg}|${v.extra}|` : ''}${v.n}|${v.impossible}|${v.m1}|${v.m2}`,
 });
 
 function article(word: string): string {
   return /^[aeiou]/i.test(word) ? 'an' : 'a';
+}
+
+// ---------------------------------------------------------------- Higher versions
+// H asks its own questions (KS3 and F keep the originals): the number of sides from the ratio
+// interior : exterior; from an interior angle (ax + c)° and exterior angle (bx + d)°; and from
+// two polygons whose exterior angles differ, which gives a quadratic in n.
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+/** interior : exterior = p : q with a whole number of sides 2(p + q) ÷ q. */
+const RATIOS: [number, number][] = [];
+for (let q = 1; q <= 3; q++)
+  for (let p = q + 1; p <= 13; p++) {
+    const n = (2 * (p + q)) / q;
+    if (gcd(p, q) === 1 && Number.isInteger(n) && n >= 5 && n <= 30 && 360 % n === 0) RATIOS.push([p, q]);
+  }
+/** [n, extra, diff]: 360/n − 360/(n + extra) = diff. */
+const PAIRS: [number, number, number][] = [];
+for (let n = 4; n <= 20; n++)
+  for (let extra = 1; extra <= 6; extra++) {
+    const diff = (360 * extra) / (n * (n + extra));
+    if (Number.isInteger(diff) && diff >= 2) PAIRS.push([n, extra, diff]);
+  }
+
+function higher(rng: Rng, level: V['level']): V {
+  const base: V = { level, tier: 'H', n: 0, impossible: 0, m1: 0, m2: 0 };
+  if (level === 'foundational') {
+    const [p, q] = rng.pick(RATIOS);
+    return { ...base, n: (2 * (p + q)) / q, ratio: [p, q] };
+  }
+  if (level === 'core') {
+    for (let tries = 0; tries < 200; tries++) {
+      const n = rng.pick([5, 6, 8, 9, 10, 12, 15, 18, 20, 24, 30, 36]);
+      const ext = 360 / n;
+      const x = rng.int(5, 30);
+      const b = rng.int(1, 2);
+      const a = rng.int(2, 8);
+      const d = ext - b * x;
+      const c = 180 - ext - a * x;
+      if (d === 0 || c === 0 || Math.abs(d) > 30 || Math.abs(c) > 60 || a * b === 0) continue;
+      return { ...base, n, alg: [a, c, b, d, x] };
+    }
+    return reject('no tidy expressions');
+  }
+  const [n, extra, diff] = rng.pick(PAIRS);
+  return { ...base, n, extra, diff };
+}
+
+const lin = (k: number, c: number) => `${k === 1 ? '' : k}x ${c > 0 ? '+' : '-'} ${Math.abs(c)}`;
+
+function renderH(v: V): QuestionContent {
+  if (v.ratio) {
+    return {
+      stem: [text('For a regular polygon,'), text(`interior angle : exterior angle = ${v.ratio[0]} : ${v.ratio[1]}`)],
+      parts: [part('a', 2, text('Work out the size of each exterior angle of the polygon.')), part('b', 1, text('Work out the number of sides of the polygon.'))],
+    };
+  }
+  if (v.alg) {
+    const [a, c, b, d] = v.alg;
+    return {
+      stem: [text(`Each interior angle of a regular polygon is $(${lin(a, c)})$°`), text(`Each exterior angle of the polygon is $(${lin(b, d)})$°`)],
+      parts: [single(4, text('Work out the number of sides of the polygon.'))],
+    };
+  }
+  return {
+    stem: [
+      text('Polygon A is a regular polygon with $n$ sides.'),
+      text(`Polygon B is a regular polygon with $(n + ${v.extra})$ sides.`),
+      text(`Each exterior angle of polygon A is ${v.diff}° greater than each exterior angle of polygon B.`),
+    ],
+    parts: [single(5, text('Work out the value of $n$'), text('You must show all your working.'))],
+  };
+}
+
+function schemeH(v: V): MarkStep[][] {
+  const ext = Q.of(360, v.extra ? 1 : v.n);
+  if (v.ratio) {
+    const [p, q] = v.ratio;
+    return [
+      [step('M1', `180 ${DIV} (${p} + ${q}) ${q === 1 ? '' : `× ${q} `}= ${dec(ext)}`, 'An interior and an exterior angle make 180°: share 180° in the ratio.'), step('A1', `${dec(ext)}°`, 'The exterior angle is the smaller share.')],
+      [step('B1', `360 ${DIV} ${dec(ext)} = ${v.n}`, 'The exterior angles add up to 360°.')],
+    ];
+  }
+  if (v.alg) {
+    const [a, c, b, d, x] = v.alg;
+    return [
+      [
+        step('M1', `$(${lin(a, c)}) + (${lin(b, d)}) = 180$`, 'Interior and exterior angles lie on a straight line.'),
+        step('A1', `$${a + b}x = ${180 - c - d}$, so $x = ${x}$`, 'Collect like terms and solve.'),
+        step('M1', `Exterior angle = ${b === 1 ? '' : `${b} × `}${x} ${d > 0 ? '+' : MINUS} ${Math.abs(d)} = ${dec(ext)}°, and 360 ${DIV} ${dec(ext)}`, 'Substitute x, then use: exterior angles add up to 360°.'),
+        step('A1', `${v.n} sides`, `Check: the interior angle is ${a} × ${x} ${c > 0 ? '+' : MINUS} ${Math.abs(c)} = ${180 - 360 / v.n}°, and ${180 - 360 / v.n} + ${dec(ext)} = 180.`),
+      ],
+    ];
+  }
+  const e = v.extra!;
+  const diff = v.diff!;
+  const k = (360 * e) / diff;
+  return [
+    [
+      step('P1', `$\\frac{360}{n} - \\frac{360}{n + ${e}} = ${v.diff}$`, 'Each exterior angle of a regular polygon is 360° ÷ the number of sides.'),
+      step('P1', `$360(n + ${e}) - 360n = ${diff}n(n + ${e})$`, `Multiply every term by $n(n + ${e})$ to clear the fractions.`),
+      step('P1', `$${360 * e} = ${diff}n^2 + ${diff * e}n$, so $n^2 + ${e === 1 ? '' : e}n - ${k} = 0$`, `Expand, then divide by ${diff}.`),
+      step('P1', `$(n - ${v.n})(n + ${v.n + e}) = 0$`, `Two numbers that multiply to −${k} and add to ${e}.`),
+      step('A1', `$n = ${v.n}$`, `n = −${v.n + e} is impossible: a polygon has a positive number of sides.`),
+    ],
+  ];
+}
+
+function checkH(v: V, ans: string[]): string[] {
+  const last = Number((ans[ans.length - 1].match(/\d+/) ?? ['0'])[0]);
+  // Try every number of sides against the facts given, using the interior angle (n − 2) × 180 ÷ n.
+  const ext = (n: number) => Q.of(180).sub(Q.of((n - 2) * 180, n));
+  const found: number[] = [];
+  for (let n = 3; n <= 400; n++) {
+    if (v.ratio && Q.of((n - 2) * 180, n).mul(v.ratio[1]).eq(ext(n).mul(v.ratio[0]))) found.push(n);
+    if (v.alg) {
+      const [a, c, b, d] = v.alg;
+      // The exterior angle bx + d fixes x; the interior angle must then match.
+      const x = ext(n).sub(d).div(b);
+      if (x.mul(a).add(c).eq(Q.of((n - 2) * 180, n))) found.push(n);
+    }
+    if (v.extra && ext(n).sub(ext(n + v.extra)).eq(v.diff!)) found.push(n);
+  }
+  const p: string[] = [];
+  if (found.length !== 1 || found[0] !== last) p.push(`n: found ${found}`);
+  if (v.ratio && ans[0] !== `${dec(ext(found[0] ?? 3))}°`) p.push('exterior');
+  return p;
 }

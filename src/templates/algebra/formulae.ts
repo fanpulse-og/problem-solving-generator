@@ -1,6 +1,7 @@
-import { defineTemplate } from '../../engine/types';
+import { defineTemplate, type Tier } from '../../engine/types';
 import { lines, part, single, step, text, DIV } from '../../engine/blocks';
-import { dec, ensure, money, roundFloatSf } from '../../engine/format';
+import { dec, ensure, money, Reject, roundFloatSf } from '../../engine/format';
+import type { Rng } from '../../engine/rng';
 import { Q } from '../../engine/rational';
 import { names } from '../../contexts/names';
 
@@ -8,9 +9,14 @@ import { names } from '../../contexts/names';
  * Modelled on Set 23 1F Q12 (bike hire C = 12 + 8h), Set 22 2F Q19 (v = u + at:
  * find t) and Set 24 2H Q11 (v² = u² + 2as: work out u). Each value asked for
  * is chosen first, so non-calculator answers are exact.
+ *
+ * Higher: make the subject of a cost formula and use it with an inequality
+ * (the most miles for a budget); make $x$ the subject when it appears twice;
+ * and substitute into $s = ut + \frac{1}{2}at^2$, which gives a quadratic in $t$.
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
+  tier: Tier;
   name: string;
   calc: boolean;
   ctx: number;
@@ -20,6 +26,7 @@ interface V {
   h: [number, number];
   // core / stretch: the known values (as decimals in tenths) and the unknown
   vals: Record<string, Q>;
+  budget: number; // H foundational: money available (pence)
 }
 
 /** Pounds from pence for a formula: 8, 4.20 */
@@ -53,10 +60,11 @@ export default defineTemplate<V>({
   style: 'backwards',
   calculator: 'either',
 
-  generate({ rng, level, calc }) {
+  generate({ rng, level, calc, tier }) {
     const [name] = names(rng, 1);
     const isCalc = calc === 'calc';
-    const base: V = { level, name, calc: isCalc, ctx: 0, rate: 0, fixed: 0, h: [0, 0], vals: {} };
+    const base: V = { level, tier, name, calc: isCalc, ctx: 0, rate: 0, fixed: 0, h: [0, 0], vals: {}, budget: 0 };
+    if (tier === 'H') return retry(() => higher(rng, base));
     if (level === 'foundational') {
       const rate = rng.step(isCalc ? 135 : 150, 900, isCalc ? 5 : 50);
       const fixed = rng.step(200, 1500, isCalc ? 10 : 50);
@@ -117,6 +125,7 @@ export default defineTemplate<V>({
   },
 
   render(v) {
+    if (v.tier === 'H') return renderH(v);
     if (v.level === 'foundational') {
       const c = HIRE[v.ctx];
       const [h1, h2] = v.h;
@@ -138,6 +147,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'H') return answerH(v);
     if (v.level === 'foundational') {
       return [{ text: money(v.rate * v.h[0] + v.fixed) }, { text: `${v.h[1]} ${HIRE[v.ctx].unit}` }];
     }
@@ -147,6 +157,7 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.tier === 'H') return schemeH(v);
     if (v.level === 'foundational') {
       const c = HIRE[v.ctx];
       const [h1, h2] = v.h;
@@ -173,6 +184,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier === 'H') return checkH(v, answers);
     const p: string[] = [];
     const num = (s: string) => Number(s.replace(/[^\d.-]/g, ''));
     if (v.level === 'foundational') {
@@ -203,5 +215,189 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.ctx}|${v.rate}|${v.fixed}|${v.h}|${Object.entries(v.vals).map(([k, q]) => k + q.toString())}`,
+  key: (v) => `${v.tier === 'H' ? `H|${v.budget}` : ''}|${v.ctx}|${v.rate}|${v.fixed}|${v.h}|${Object.entries(v.vals).map(([k, q]) => k + q.toString())}`,
 });
+
+/** Retry a generator on the same random stream until it gives a valid question. */
+function retry<T>(f: () => T): T {
+  for (let i = 0; ; i++) {
+    try {
+      return f();
+    } catch (e) {
+      if (!(e instanceof Reject) || i >= 300) throw e;
+    }
+  }
+}
+/** ax + b written neatly: "3x + 5", "x - 2". */
+const lin = (a: number, v: string, b: number) => `${a === 1 ? '' : a}${v} ${b < 0 ? '-' : '+'} ${Math.abs(b)}`;
+
+function higher(rng: Rng, base: V): V {
+  const isCalc = base.calc;
+  if (base.level === 'foundational') {
+    // C = fixed + rate × m: make m the subject, then the most whole units for a budget.
+    const rate = rng.step(isCalc ? 135 : 150, 900, isCalc ? 5 : 50);
+    const fixed = rng.step(200, 1500, isCalc ? 10 : 50);
+    const budget = rng.step(fixed + rate * 3, fixed + rate * 15, isCalc ? 10 : 100);
+    ensure((budget - fixed) % rate !== 0, 'the budget is not used exactly');
+    return { ...base, ctx: rng.int(0, HIRE.length - 1), rate, fixed, budget };
+  }
+  if (base.level === 'core') {
+    // y = (ax + b)/(x + c): x appears twice.
+    const a = rng.int(2, 9);
+    const b = rng.int(-9, 12);
+    const c = rng.int(-6, 7);
+    ensure(b !== 0 && c !== 0 && a * c !== b, 'a formula that does not cancel');
+    return { ...base, vals: { a: Q.of(a), b: Q.of(b), c: Q.of(c) } };
+  }
+  // s = ut + ½at²: a quadratic in t.
+  if (!isCalc) {
+    const a = rng.pick([2, 4, 6, 8, 10]);
+    const t = rng.int(2, 9);
+    const u = rng.int(1, 15);
+    const s = u * t + (a / 2) * t * t;
+    ensure(s <= 400, 'a sensible distance');
+    return { ...base, vals: { u: Q.of(u), a: Q.of(a), s: Q.of(s) } };
+  }
+  const u = Q.of(rng.int(5, 150), 10);
+  const a = Q.of(rng.int(5, 98), 10);
+  const s = Q.of(rng.int(20, 300));
+  const t = tRoot(u.toNumber(), a.toNumber(), s.toNumber());
+  ensure(Math.abs(t - Math.round(t)) > 0.01 && t >= 1 && t <= 30, 'needs the formula');
+  ensure(!/\.0+$/.test(roundFloatSf(t, 3)), 'no trailing zero');
+  return { ...base, vals: { u, a, s } };
+}
+const tRoot = (u: number, a: number, s: number) => (-u + Math.sqrt(u * u + 2 * a * s)) / a;
+
+function renderH(v: V) {
+  if (v.level === 'foundational') {
+    const c = HIRE[v.ctx];
+    return {
+      stem: lines(`The cost, $C$ pounds, of ${c.what} for $${c.sym}$ ${c.unit} is given by the formula`, `$C = ${pounds(v.fixed)} + ${pounds(v.rate)}${c.sym}$`),
+      parts: [
+        part('a', 2, text(`Make $${c.sym}$ the subject of the formula.`)),
+        part('b', 2, text(`${v.name} has ${money(v.budget)} to spend on ${c.what}.`), text(`Work out the greatest whole number of ${c.unit} ${v.name} can pay for.`)),
+      ],
+    };
+  }
+  if (v.level === 'core') {
+    const { a, b, c } = num(v);
+    return { stem: [text(`$y = \\frac{${lin(a, 'x', b)}}{${lin(1, 'x', c)}}$`)], parts: [single(4, text('Make $x$ the subject of the formula.'))] };
+  }
+  const { u, a, s } = v.vals;
+  return {
+    stem: [text('$s = ut + \\frac{1}{2}at^2$')],
+    parts: [single(4, text(`Work out the value of $t$ when $s = ${dec(s)}$, $u = ${dec(u)}$ and $a = ${dec(a)}$`), text('$t$ is positive.'), ...(v.calc ? [text('Give your answer correct to 3 significant figures.')] : []))],
+  };
+}
+const num = (v: V) => ({ a: v.vals.a.toInt(), b: v.vals.b.toInt(), c: v.vals.c.toInt() });
+
+/** x = (b − cy)/(y − a), written neatly. */
+function coreAnswer(v: V) {
+  const { a, b, c } = num(v);
+  const top = `${b} ${c < 0 ? '+' : '-'} ${Math.abs(c) === 1 ? '' : Math.abs(c)}y`;
+  return `$x = \\frac{${top}}{y - ${a}}$`;
+}
+
+function answerH(v: V) {
+  if (v.level === 'foundational') {
+    const c = HIRE[v.ctx];
+    return [{ text: `$${c.sym} = \\frac{C - ${pounds(v.fixed)}}{${pounds(v.rate)}}$` }, { text: `${Math.floor((v.budget - v.fixed) / v.rate)} ${c.unit}` }];
+  }
+  if (v.level === 'core') return [{ text: coreAnswer(v) }];
+  const { u, a, s } = v.vals;
+  const t = v.calc ? roundFloatSf(tRoot(u.toNumber(), a.toNumber(), s.toNumber()), 3) : `${nonCalcT(v)}`;
+  return [{ text: `$t = ${t}$` }];
+}
+/** The positive whole-number root (non-calculator): try t = 1, 2, 3, … */
+function nonCalcT(v: V) {
+  const { u, a, s } = v.vals;
+  for (let t = 1; t < 100; t++) if (u.mul(t).add(a.mul(t * t).div(2)).eq(s)) return t;
+  return 0;
+}
+
+function schemeH(v: V) {
+  if (v.level === 'foundational') {
+    const c = HIRE[v.ctx];
+    const most = Math.floor((v.budget - v.fixed) / v.rate);
+    const exact = Q.of(v.budget - v.fixed, v.rate);
+    return [
+      [step('M1', `$C - ${pounds(v.fixed)} = ${pounds(v.rate)}${c.sym}$`, 'Subtract the fixed charge from both sides.'), step('A1', answerH(v)[0].text, `Then divide both sides by ${pounds(v.rate)}.`)],
+      [
+        step('M1', `$${c.sym} = \\frac{${pounds(v.budget)} - ${pounds(v.fixed)}}{${pounds(v.rate)}} = ${exact.terminatesWithin(2) ? dec(exact) : `${dec(Q.of(exact.mul(100).floor(), 100), 2)}…`}$`, 'Substitute the money available into your formula.'),
+        step('A1', `${most} ${c.unit}`, `Round DOWN: ${most + 1} ${c.unit} would cost ${money(v.fixed + v.rate * (most + 1))}, which is more than ${money(v.budget)}.`),
+      ],
+    ];
+  }
+  if (v.level === 'core') {
+    const { a, b, c } = num(v);
+    return [
+      [
+        step('M1', `$y(${lin(1, 'x', c)}) = ${lin(a, 'x', b)}$`, 'Multiply both sides by the denominator.'),
+        step('M1', `$xy ${c < 0 ? '-' : '+'} ${Math.abs(c) === 1 ? '' : Math.abs(c)}y = ${a}x ${b < 0 ? '-' : '+'} ${Math.abs(b)}$`, 'Expand the bracket.'),
+        step('M1', `$xy - ${a}x = ${b} ${c < 0 ? '+' : '-'} ${Math.abs(c) === 1 ? '' : Math.abs(c)}y$, so $x(y - ${a}) = ${b} ${c < 0 ? '+' : '-'} ${Math.abs(c) === 1 ? '' : Math.abs(c)}y$`, 'Get every $x$ term on one side, then factorise: $x$ appears only once now.'),
+        step('A1', coreAnswer(v), 'Divide by the bracket.'),
+      ],
+    ];
+  }
+  const { u, a, s } = v.vals;
+  const h = a.div(2);
+  if (!v.calc) {
+    const t = nonCalcT(v);
+    const other = s.neg().div(h.mul(t));
+    const g = h.toInt();
+    return [
+      [
+        step('M1', `$${dec(s)} = ${dec(u)}t + \\frac{1}{2} \\times ${dec(a)}t^2$`, 'Substitute the values you know.'),
+        step('M1', `$${g === 1 ? '' : g}t^2 + ${dec(u)}t - ${dec(s)} = 0$`, 'It is a quadratic: rearrange so one side is 0.'),
+        step('M1', `$(t - ${t})(${g === 1 ? '' : g}t + ${dec(other.neg().mul(g))}) = 0$`, 'Factorise (or use the quadratic formula).'),
+        step('A1', `$t = ${t}$`, `The other solution, $t = ${other.isInt() ? dec(other) : `-\\frac{${other.neg().n}}{${other.d}}`}$, is negative, so reject it.`),
+      ],
+    ];
+  }
+  const disc = u.mul(u).add(a.mul(s).mul(2));
+  return [
+    [
+      step('M1', `$${dec(s)} = ${dec(u)}t + \\frac{1}{2} \\times ${dec(a)}t^2$`, 'Substitute the values you know.'),
+      step('M1', `$${dec(h)}t^2 + ${dec(u)}t - ${dec(s)} = 0$`, 'It is a quadratic: rearrange so one side is 0.'),
+      step('M1', `$t = \\frac{-${dec(u)} \\pm \\sqrt{${dec(u)}^2 + 4 \\times ${dec(h)} \\times ${dec(s)}}}{2 \\times ${dec(h)}}$`, `Use the quadratic formula. The number under the square root is ${dec(disc)}.`),
+      step('A1', answerH(v)[0].text, 'Take the positive solution: the other one is negative.'),
+    ],
+  ];
+}
+
+function checkH(v: V, answers: { text: string }[]): string[] {
+  const p: string[] = [];
+  if (v.level === 'foundational') {
+    // Count up whole units until the budget runs out.
+    let k = 0;
+    while (v.fixed + v.rate * (k + 1) <= v.budget) k++;
+    if (!answers[1].text.startsWith(`${k} `)) p.push('most');
+    const m = /\\frac\{C - ([\d.]+)\}\{([\d.]+)\}/.exec(answers[0].text);
+    if (!m || Math.round(Number(m[1]) * 100) !== v.fixed || Math.round(Number(m[2]) * 100) !== v.rate) p.push('subject');
+    return p;
+  }
+  if (v.level === 'core') {
+    // Put x from the answer back into the formula at several values of y.
+    const m = /\\frac\{(-?\d+) ([+-]) (\d*)y\}\{y - (\d+)\}/.exec(answers[0].text);
+    if (!m) return ['format'];
+    const B = Number(m[1]);
+    const C = (m[2] === '-' ? 1 : -1) * (m[3] === '' ? 1 : Number(m[3]));
+    const A = Number(m[4]);
+    const { a, b, c } = num(v);
+    for (const y of [-7, -2, 1.5, 11, 23]) {
+      if (y === A) continue;
+      const x = (B - C * y) / (y - A);
+      if (Math.abs(x + c) < 1e-9 || Math.abs((a * x + b) / (x + c) - y) > 1e-9) p.push(`fails at y = ${y}`);
+    }
+    return p.slice(0, 1);
+  }
+  const t = Number(answers[0].text.replace(/[^\d.]/g, ''));
+  const { u, a, s } = v.vals;
+  const sAt = (x: number) => u.toNumber() * x + 0.5 * a.toNumber() * x * x;
+  if (v.calc) {
+    // Rounded to 3 s.f.: s must change sign between t ± half a unit in the 3rd figure.
+    const unit = 10 ** (Math.floor(Math.log10(t)) - 2);
+    if (!(sAt(t - unit / 2) < s.toNumber() && sAt(t + unit / 2) > s.toNumber())) p.push('t');
+  } else if (Math.abs(sAt(t) - s.toNumber()) > 1e-9) p.push('t');
+  return p;
+}

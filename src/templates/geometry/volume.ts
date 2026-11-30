@@ -1,8 +1,9 @@
 import { defineTemplate, type Tier } from '../../engine/types';
-import { lines, single, step, text, DIV, TIMES } from '../../engine/blocks';
+import { lines, part, single, step, text, DIV, TIMES } from '../../engine/blocks';
 import { dec, ensure, int, roundFloatDp } from '../../engine/format';
 import { Q } from '../../engine/rational';
 import { names } from '../../contexts/names';
+import type { Rng } from '../../engine/rng';
 
 /**
  * Modelled on Set 23 2F Q16 (water flows into a cuboid tank at 4 litres a
@@ -10,6 +11,15 @@ import { names } from '../../contexts/names';
  * poured into a cuboid: how deep?) and Set 24 2H Q15 (a metal sphere is melted
  * down to make cones: how many?). π cancels in the stretch question, so the
  * count is exact.
+ *
+ * Tiers ask different questions:
+ * - KS3 is scaffolded: litres first, then the time (Practice); the cylinder's
+ *   volume, then the depth (Apply); one cup's volume, the number of cups and
+ *   the water left over (Extend).
+ * - F is the paper version of each.
+ * - H works backwards: the tank's height from the time it takes to fill
+ *   (Practice) and a cylinder's radius from the depth of water in it (Apply);
+ *   Extend melts a sphere into cones.
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
@@ -20,12 +30,14 @@ interface V {
   r: number; // cylinder / sphere radius (cm)
   h: number; // cylinder height / cone height (cm)
   R: number; // stretch H: cone radius
+  D: number; // core H: depth of the water in the cylinder (cm)
 }
 
 const fillSeconds = (v: V) => Q.of(v.dims[0] * v.dims[1] * v.dims[2] * 60, 1000 * v.rate);
 /** Cut (not round) to dp places, for working shown with “…”. */
 const tr = (x: number, dp: number) => (Math.floor(x * 10 ** dp) / 10 ** dp).toFixed(dp);
 const cylVol = (r: number, h: number) => Math.PI * r * r * h;
+const MINUS_ = '−';
 
 export default defineTemplate<V>({
   id: 'geom-volume',
@@ -39,7 +51,7 @@ export default defineTemplate<V>({
 
   generate({ rng, level, tier }) {
     const [name] = names(rng, 1);
-    const base: V = { level, tier, name, dims: [0, 0, 0], rate: 0, r: 0, h: 0, R: 0 };
+    const base: V = { level, tier, name, dims: [0, 0, 0], rate: 0, r: 0, h: 0, R: 0, D: 0 };
     if (level === 'foundational') {
       const dims: [number, number, number] = [rng.step(40, 120, 10), rng.step(30, 80, 10), rng.step(30, 80, 10)];
       const rate = rng.pick([2, 3, 4, 5, 6, 8, 12, 15]);
@@ -49,6 +61,7 @@ export default defineTemplate<V>({
       ensure(secs.toInt() >= 5 * 60 && secs.toInt() <= 90 * 60, 'a sensible time');
       return v;
     }
+    if (level === 'core' && tier === 'H') return higherCore(rng, base);
     if (level === 'core') {
       const r = rng.int(3, 12);
       const h = rng.int(10, 30);
@@ -58,6 +71,7 @@ export default defineTemplate<V>({
       ensure(depth >= 1.5 && depth <= 40, 'a measurable depth');
       roundFloatDp(depth, 1); // rejects values on a rounding boundary
       ensure(!/\.0$/.test(roundFloatDp(depth, 1)), 'no trailing zero');
+      if (tier === 'KS3') ensure(!/\.0$/.test(roundFloatDp(cylVol(r, h), 1)), 'no trailing zero in part (a)');
       return { ...base, r, h, dims };
     }
     if (tier === 'H') {
@@ -78,15 +92,21 @@ export default defineTemplate<V>({
     const n = (dims[0] * dims[1] * dims[2]) / cylVol(r, h);
     const fr = n - Math.floor(n);
     ensure(n >= 6 && n <= 120 && fr > 0.03 && fr < 0.97, 'a clear number of cups');
+    if (tier === 'KS3') {
+      ensure(!/\.0$/.test(roundFloatDp(cylVol(r, h), 1)), 'no trailing zero in part (a)');
+      roundFloatDp(leftOver({ ...base, dims, r, h }), 0);
+    }
     return { ...base, dims, r, h };
   },
 
   validate(v) {
+    if (v.level === 'core' && v.tier === 'H') return v.D < v.h ? [] : ['the cylinder would overflow'];
     return v.level === 'core' && v.dims[2] * v.dims[0] * v.dims[1] < cylVol(v.r, v.h) ? ['tank would overflow'] : [];
   },
 
   render(v) {
     const [l, w, h] = v.dims;
+    if (v.tier !== 'F' && !(v.tier === 'H' && v.level === 'stretch')) return tierRender(v);
     if (v.level === 'foundational') {
       return {
         stem: lines(`A tank is in the shape of a cuboid.`, `The tank is ${l} cm long, ${w} cm wide and ${h} cm high.`, `The tank is empty.`, `Water flows into the tank at a rate of ${v.rate} litres per minute.`, '1 litre = 1000 cm³'),
@@ -112,6 +132,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier !== 'F' && !(v.tier === 'H' && v.level === 'stretch')) return tierAnswer(v);
     if (v.level === 'foundational') {
       const s = fillSeconds(v).toInt();
       return [{ text: `${Math.floor(s / 60)} minutes${s % 60 ? ` ${s % 60} seconds` : ''}` }];
@@ -123,6 +144,7 @@ export default defineTemplate<V>({
 
   markScheme(v) {
     const [l, w, h] = v.dims;
+    if (v.tier !== 'F' && !(v.tier === 'H' && v.level === 'stretch')) return tierScheme(v);
     if (v.level === 'foundational') {
       const vol = l * w * h;
       const litres = Q.of(vol, 1000);
@@ -174,6 +196,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier !== 'F' && !(v.tier === 'H' && v.level === 'stretch')) return tierCheck(v, answers);
     const p: string[] = [];
     const [l, w, h] = v.dims;
     if (v.level === 'foundational') {
@@ -199,5 +222,170 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.tier === 'H' && v.level === 'stretch' ? 'H' : ''}|${v.dims}|${v.rate}|${v.r}|${v.h}|${v.R}`,
+  key: (v) => `${v.tier === 'F' ? '' : v.tier}|${v.dims}|${v.rate}|${v.r}|${v.h}|${v.R}|${v.D}`,
 });
+
+const minSec = (s: number) => `${Math.floor(s / 60)} minutes${s % 60 ? ` ${s % 60} seconds` : ''}`;
+const cupsOf = (v: V) => Math.floor((v.dims[0] * v.dims[1] * v.dims[2]) / cylVol(v.r, v.h));
+const leftOver = (v: V) => v.dims[0] * v.dims[1] * v.dims[2] - cupsOf(v) * cylVol(v.r, v.h);
+const cuboid = (v: V) => v.dims[0] * v.dims[1] * v.dims[2];
+/** H core: radius of the cylinder that holds the cuboid's water at depth D. */
+const radiusH = (v: V) => Math.sqrt(cuboid(v) / (Math.PI * v.D));
+
+function higherCore(rng: Rng, base: V): V {
+  // A full cuboid container is emptied into a cylinder; from the depth, find the radius.
+  const dims: [number, number, number] = [rng.step(20, 60, 5), rng.step(15, 40, 5), rng.step(10, 40, 5)];
+  const D = rng.int(8, 40);
+  const v = { ...base, dims, D, h: D + rng.int(5, 20) };
+  const r = radiusH(v);
+  ensure(r >= 4 && r <= 25, 'a sensible radius');
+  ensure(!/\.0$/.test(roundFloatDp(r, 1)), 'no trailing zero');
+  return v;
+}
+
+function tierRender(v: V) {
+  const [l, w, h] = v.dims;
+  if (v.tier === 'KS3') {
+    if (v.level === 'foundational') {
+      return {
+        stem: lines(`A tank is in the shape of a cuboid.`, `The tank is ${l} cm long, ${w} cm wide and ${h} cm high.`, `The tank is empty.`, `Water flows into the tank at a rate of ${v.rate} litres per minute.`, '1 litre = 1000 cm³'),
+        parts: [part('a', 2, text('Work out the volume of the tank in litres.')), part('b', 2, text('How long will it take to fill the tank completely?'), text('Give your answer in minutes and seconds.'))],
+      };
+    }
+    if (v.level === 'core') {
+      return {
+        stem: lines(`A cylinder has radius ${v.r} cm and height ${v.h} cm.`, 'The cylinder is full of water.', `${v.name} pours all of the water into an empty tank in the shape of a cuboid.`, `The base of the tank is ${l} cm by ${w} cm. The tank is ${h} cm high.`),
+        parts: [
+          part('a', 2, text('Work out the volume of water in the cylinder.'), text('Give your answer correct to 1 decimal place.')),
+          part('b', 2, text('Work out the depth of the water in the tank.'), text('Give your answer correct to 1 decimal place.')),
+        ],
+      };
+    }
+    return {
+      stem: lines(`A container in the shape of a cuboid is ${l} cm long, ${w} cm wide and ${h} cm high.`, 'The container is full of water.', `${v.name} uses the water to fill cups.`, `Each cup is a cylinder with radius ${dec(Q.of(v.r * 2, 2))} cm and height ${v.h} cm.`),
+      parts: [
+        part('a', 2, text('Work out the volume of one cup.'), text('Give your answer correct to 1 decimal place.')),
+        part('b', 2, text(`Work out the greatest number of cups that ${v.name} can fill completely.`)),
+        part('c', 1, text('How much water is left in the container?'), text('Give your answer to the nearest cm³')),
+      ],
+    };
+  }
+  if (v.level === 'foundational') {
+    return {
+      stem: lines(`A tank is in the shape of a cuboid.`, `The tank is ${l} cm long and ${w} cm wide.`, `The tank is empty.`, `Water flows into the tank at a rate of ${v.rate} litres per minute.`, `It takes ${minSec(fillSeconds(v).toInt())} to fill the tank completely.`),
+      parts: [single(4, text('Work out the height of the tank.'))],
+    };
+  }
+  return {
+    stem: lines(`A container in the shape of a cuboid is ${l} cm long, ${w} cm wide and ${h} cm high.`, 'The container is full of water.', `${v.name} pours all of the water into an empty cylinder.`, `The water in the cylinder is ${v.D} cm deep.`),
+    parts: [single(4, text('Work out the radius of the cylinder.'), text('Give your answer correct to 1 decimal place.'))],
+  };
+}
+
+function tierAnswer(v: V) {
+  if (v.tier === 'KS3') {
+    if (v.level === 'foundational') return [{ text: `${dec(Q.of(cuboid(v), 1000))} litres` }, { text: minSec(fillSeconds(v).toInt()) }];
+    if (v.level === 'core') return [{ text: `${roundFloatDp(cylVol(v.r, v.h), 1)} cm³` }, { text: `${roundFloatDp(cylVol(v.r, v.h) / (v.dims[0] * v.dims[1]), 1)} cm` }];
+    return [{ text: `${roundFloatDp(cylVol(v.r, v.h), 1)} cm³` }, { text: `${cupsOf(v)}` }, { text: `${roundFloatDp(leftOver(v), 0)} cm³` }];
+  }
+  if (v.level === 'foundational') return [{ text: `${v.dims[2]} cm` }];
+  return [{ text: `${roundFloatDp(radiusH(v), 1)} cm` }];
+}
+
+function tierScheme(v: V) {
+  const [l, w, h] = v.dims;
+  const vol = cuboid(v);
+  const litres = Q.of(vol, 1000);
+  if (v.tier === 'KS3') {
+    if (v.level === 'foundational') {
+      const mins = litres.div(v.rate);
+      const s = fillSeconds(v).toInt();
+      return [
+        [step('M1', `${l} ${TIMES} ${w} ${TIMES} ${h} = ${int(vol)} cm³`, 'Volume of a cuboid = length × width × height.'), step('A1', `${int(vol)} ${DIV} 1000 = ${dec(litres)} litres`, '1000 cm³ make 1 litre.')],
+        [
+          step('M1', `${dec(litres)} ${DIV} ${v.rate} = ${dec(mins)} minutes`, 'Time = volume ÷ rate.'),
+          step('A1', minSec(s), s % 60 ? `0.${dec(mins).split('.')[1]} of a minute = ${s % 60} seconds (not ${dec(mins).split('.')[1]} seconds).` : 'A whole number of minutes.'),
+        ],
+      ];
+    }
+    const cv = cylVol(v.r, v.h);
+    if (v.level === 'core') {
+      return [
+        [step('M1', `π ${TIMES} ${v.r}² ${TIMES} ${v.h}`, 'Volume of a cylinder = πr²h.'), step('A1', `${roundFloatDp(cv, 1)} cm³`, 'Round to 1 decimal place.')],
+        [step('M1', `${tr(cv, 2)}… ${DIV} (${l} ${TIMES} ${w}) = ${tr(cv, 2)}… ${DIV} ${l * w}`, 'Depth = volume of water ÷ area of the base of the tank.'), step('A1', `${roundFloatDp(cv / (l * w), 1)} cm`, `Check it is less than the height of the tank (${h} cm).`)],
+      ];
+    }
+    const n = vol / cv;
+    return [
+      [step('M1', `π ${TIMES} ${dec(Q.of(v.r * 2, 2))}² ${TIMES} ${v.h}`, 'Volume of a cylinder = πr²h.'), step('A1', `${roundFloatDp(cv, 1)} cm³`, 'Round to 1 decimal place, but keep the full value for the next part.')],
+      [step('M1', `${l} ${TIMES} ${w} ${TIMES} ${h} = ${int(vol)} cm³, ${int(vol)} ${DIV} ${tr(cv, 2)}… = ${tr(n, 2)}…`, 'Volume of water ÷ volume of one cup.'), step('A1', `${cupsOf(v)}`, 'Round DOWN: the last cup would not be full.')],
+      [step('B1', `${int(vol)} ${MINUS_} ${cupsOf(v)} ${TIMES} ${tr(cv, 2)}… = ${roundFloatDp(leftOver(v), 0)} cm³`, 'The water that was not enough to fill another cup.')],
+    ];
+  }
+  if (v.level === 'foundational') {
+    const s = fillSeconds(v).toInt();
+    const mins = Q.of(s, 60);
+    return [
+      [
+        ...(s % 60
+          ? [
+              step('M1', `${minSec(s)} = ${dec(mins)} minutes`, `${s % 60} seconds is ${dec(Q.of(s % 60, 60))} of a minute.`),
+              step('M1', `${dec(mins)} ${TIMES} ${v.rate} = ${dec(litres)} litres = ${int(vol)} cm³`, 'Volume = rate × time; 1 litre = 1000 cm³.'),
+            ]
+          : [
+              step('M1', `${dec(mins)} ${TIMES} ${v.rate} = ${dec(litres)} litres`, 'Volume = rate × time.'),
+              step('M1', `${dec(litres)} ${TIMES} 1000 = ${int(vol)} cm³`, '1 litre = 1000 cm³'),
+            ]),
+        step('M1', `${int(vol)} ${DIV} (${l} ${TIMES} ${w}) = ${int(vol)} ${DIV} ${int(l * w)}`, 'Height = volume ÷ area of the base.'),
+        step('A1', `${h} cm`, 'Check: length × width × height gives the volume back.'),
+      ],
+    ];
+  }
+  const r = radiusH(v);
+  return [
+    [
+      step('M1', `${l} ${TIMES} ${w} ${TIMES} ${h} = ${int(vol)} cm³`, 'All of this water goes into the cylinder.'),
+      step('M1', `π ${TIMES} r² ${TIMES} ${v.D} = ${int(vol)}`, 'The water in the cylinder is a cylinder of height (depth) ' + `${v.D} cm.`),
+      step('M1', `r² = ${int(vol)} ${DIV} (π ${TIMES} ${v.D}) = ${tr(r * r, 2)}…`, 'Rearrange to get r² on its own.'),
+      step('A1', `r = √${tr(r * r, 2)}… = ${roundFloatDp(r, 1)} cm`, 'Square root, then round to 1 decimal place.'),
+    ],
+  ];
+}
+
+function tierCheck(v: V, answers: { text: string }[]): string[] {
+  const p: string[] = [];
+  const num = (s: string) => parseFloat(s.replace(/\s/g, ''));
+  const vol = v.dims[0] * v.dims[1] * v.dims[2];
+  if (v.tier === 'KS3') {
+    if (v.level === 'foundational') {
+      // Fill second by second at (rate × 1000 ÷ 60) cm³ a second.
+      const m = /(\d+) minutes(?: (\d+) seconds)?/.exec(answers[1].text);
+      const secs = Number(m?.[1]) * 60 + Number(m?.[2] ?? 0);
+      if (num(answers[0].text) * 1000 !== vol || Math.abs((secs * v.rate * 1000) / 60 - vol) > 1e-6) p.push('fill');
+    } else if (v.level === 'core') {
+      const cv = (355 / 113) * v.r * v.r * v.h;
+      if (Math.abs(num(answers[0].text) - cv) > 0.051) p.push('cylinder volume');
+      if (Math.abs(num(answers[1].text) * v.dims[0] * v.dims[1] - cv) > 0.05 * v.dims[0] * v.dims[1] + 0.01) p.push('depth');
+    } else {
+      const cup = Math.PI * v.r * v.r * v.h;
+      const n = Number(answers[1].text);
+      if (Math.abs(num(answers[0].text) - cup) > 0.051) p.push('cup');
+      if (!(n * cup <= vol && (n + 1) * cup > vol)) p.push('count');
+      if (Math.abs(num(answers[2].text) + n * cup - vol) > 0.51) p.push('left over');
+    }
+    return p;
+  }
+  if (v.level === 'foundational') {
+    // The shown height fills at the stated rate in the stated time.
+    const hh = num(answers[0].text);
+    if (Math.abs(((v.dims[0] * v.dims[1] * hh) / 1000 / v.rate) * 60 - fillSeconds(v).toNumber()) > 1e-6) p.push('height');
+    return p;
+  }
+  // Put the radius back: π r² D should hold the water, within rounding of r.
+  const r = num(answers[0].text);
+  const lo = Math.PI * (r - 0.05) ** 2 * v.D;
+  const hi = Math.PI * (r + 0.05) ** 2 * v.D;
+  if (!(lo <= vol && vol < hi)) p.push('radius');
+  return p;
+}
+

@@ -1,6 +1,6 @@
 # Question quality report
 
-Generated 2026-11-26 by `scripts/quality-report.ts` with about 2000 seeds per template (376921 questions).
+Generated 2026-11-30 by `scripts/quality-report.ts` with about 2000 seeds per template (376921 questions).
 
 - **(a) Untidy answer:** a number with more decimal places than the question asks for, a “…”, or a fraction with a denominator over 1000.
 - **(b) Non-calc too heavy:** non-calculator questions only. The mark-scheme working multiplies or divides numbers whose significant digits multiply to more than 6 (3-digit × 2-digit is the most allowed; a 1-digit divisor is always fine), or uses a number with more than 6 significant digits.

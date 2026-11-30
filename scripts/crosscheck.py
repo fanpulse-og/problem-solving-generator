@@ -3714,19 +3714,25 @@ CHECKS = {
 }
 
 
-def _load_skill_checks():
-    """Skill drills live in their own file; load it by path (python -I leaves the script folder off sys.path)."""
+def _load_extra_checks():
+    """Checks in scripts/crosscheck_*.py (skill drills, tier versions). Loaded by path:
+    python -I leaves the script folder off sys.path. Later files override earlier entries."""
+    import glob
     import importlib.util
     import os
 
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crosscheck_skills.py")
-    spec = importlib.util.spec_from_file_location("crosscheck_skills", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.SKILL_CHECKS
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = {}
+    for path in sorted(glob.glob(os.path.join(here, "crosscheck_*.py"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        spec = importlib.util.spec_from_file_location(name, path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        out.update(getattr(mod, "CHECKS", None) or getattr(mod, "SKILL_CHECKS", {}))
+    return out
 
 
-CHECKS.update(_load_skill_checks())
+CHECKS.update(_load_extra_checks())
 
 
 def main(path):

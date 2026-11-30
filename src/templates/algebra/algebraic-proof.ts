@@ -121,20 +121,24 @@ export default defineTemplate<V>({
       ensure(gcdInt(a, b) === 1, 'brackets in simplest form');
       return { ...base, kind: 'diff-squares', a, b, c: a, d: -b, g: 4 * a * b };
     }
-    if (tier === 'H' && rng.chance(0.35)) {
-      return { ...base, kind: rng.pick(['odd-square', 'sum-squares'] as const), g: 8 };
+    // Higher: proofs about odd and even numbers (Higher-only reasoning). Foundation: a factor of an expansion.
+    if (tier === 'H') return { ...base, kind: rng.pick(['odd-square', 'sum-squares'] as const), g: 8 };
+    // Redraw on the same stream: codes whose first draw worked are unchanged.
+    for (let tries = 0; ; tries++) {
+      const a = rng.int(2, 5);
+      const c = rng.int(1, a - 1);
+      const b = rng.int(-6, 7);
+      const d = rng.int(-6, 7);
+      const p = poly({ ...base, a, b, c, d });
+      const g = gcdInt(gcdInt(p[0], p[1]), p[2]);
+      const ok =
+        b !== 0 && d !== 0 && (a !== c || b !== d) && (b !== -d || a !== c) &&
+        g >= 3 && g <= 24 && p[0] > 0 && p[2] !== 0 &&
+        gcdInt(a, b) === 1 && gcdInt(c, d) === 1 &&
+        Array.from({ length: 30 }, (_, i) => i + 1).every((n) => p[0] * n * n + p[1] * n + p[2] > 0);
+      if (ok) return { ...base, kind: 'general', a, b, c, d, g };
+      ensure(tries < 200, 'a factor worth proving');
     }
-    const a = rng.int(2, 5);
-    const c = rng.int(1, a - 1);
-    const b = rng.int(-6, 7);
-    const d = rng.int(-6, 7);
-    ensure(b !== 0 && d !== 0 && (a !== c || b !== d) && (b !== -d || a !== c), 'a real expansion');
-    const p = poly({ ...base, a, b, c, d });
-    const g = gcdInt(gcdInt(p[0], p[1]), p[2]);
-    ensure(g >= 3 && g <= 24 && p[0] > 0 && p[2] !== 0, 'a factor worth proving');
-    ensure(gcdInt(a, b) === 1 && gcdInt(c, d) === 1, 'brackets in simplest form');
-    ensure(Array.from({ length: 30 }, (_, i) => i + 1).every((n) => p[0] * n * n + p[1] * n + p[2] > 0), 'positive for every n');
-    return { ...base, kind: 'general', a, b, c, d, g };
   },
 
   validate(v) {

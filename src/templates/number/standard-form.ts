@@ -1,17 +1,24 @@
-import { defineTemplate } from '../../engine/types';
-import { lines, part, single, step, text, DIV, TIMES } from '../../engine/blocks';
-import { approx, dec, ensure, int, stdForm, stdParts } from '../../engine/format';
+import { defineTemplate, type Tier } from '../../engine/types';
+import { lines, part, single, step, text, DIV, MINUS, TIMES } from '../../engine/blocks';
+import { approx, dec, ensure, int, Reject, stdForm, stdParts } from '../../engine/format';
 import { Q } from '../../engine/rational';
 import { names } from '../../contexts/names';
+import type { Rng } from '../../engine/rng';
 
 /**
  * Modelled on Set 23 1H Q8 (work out (a × 10^p) × (b × 10^q) in standard
  * form), Set 22 2F Q24 (red blood cells in an adult) and Set 24 2H Q9 (hard
  * drive capacity in terabytes against file sizes). Every value is an exact
  * rational, so the standard form shown is never a floating-point artefact.
+ *
+ * The Higher path is the original one (modelled on Higher papers). Foundation
+ * has its own questions: converting to and from standard form and ordering,
+ * a difference of two values with different powers of 10, and a rate per
+ * second scaled up to hours or days.
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
+  tier: Tier;
   name: string;
   calc: boolean;
   ctx: number;
@@ -20,6 +27,8 @@ interface V {
   p: number; // powers
   q: number;
   claim: number; // stretch photos: the number claimed
+  list: { m: Q; e: number; sf: boolean }[]; // F foundational: numbers to order (sf: shown in standard form)
+  hours: number; // F stretch: time in hours
 }
 
 const SF = (m: Q, e: number) => `${dec(m)} \\times 10^{${e}}`;
@@ -66,7 +75,8 @@ export default defineTemplate<V>({
   generate({ rng, level, calc, tier }) {
     const [name] = names(rng, 1);
     const isCalc = calc === 'calc';
-    const base: V = { level, name, calc: isCalc, ctx: 0, a: Q.of(1), b: Q.of(1), p: 0, q: 0, claim: 0 };
+    const base: V = { level, tier, name, calc: isCalc, ctx: 0, a: Q.of(1), b: Q.of(1), p: 0, q: 0, claim: 0, list: [], hours: 0 };
+    if (tier === 'F') return retry(() => foundation(rng, base));
     if (level === 'foundational') {
       // A × B and A + B, with powers close enough to add by hand.
       const a = tenths(1.1, 9.9, rng);
@@ -124,6 +134,7 @@ export default defineTemplate<V>({
   },
 
   render(v) {
+    if (v.tier === 'F') return renderF(v);
     if (v.level === 'foundational') {
       return {
         stem: lines(`$A = ${SF(v.a, v.p)}$`, `$B = ${SF(v.b, v.q)}$`),
@@ -150,6 +161,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'F') return answerF(v);
     const A = val(v.a, v.p);
     const B = val(v.b, v.q);
     if (v.level === 'foundational') return [{ text: stdForm(A.mul(B)) }, { text: stdForm(A.add(B)) }];
@@ -162,6 +174,7 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.tier === 'F') return schemeF(v);
     const A = val(v.a, v.p);
     const B = val(v.b, v.q);
     if (v.level === 'foundational') {
@@ -207,6 +220,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier === 'F') return checkF(v, answers);
     const p: string[] = [];
     // Recompute as ordinary numbers and read the value back out of the answer text.
     const asNum = (m: Q, e: number) => (e >= 0 ? m.mul(Q.of(10n ** BigInt(e))) : m.div(Q.of(10n ** BigInt(-e))));
@@ -241,9 +255,186 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.ctx}|${v.a}|${v.b}|${v.p}|${v.q}|${v.claim}`,
+  key: (v) => `${v.tier === 'F' ? `F|${v.list.map((x) => `${x.m}e${x.e}`)}|${v.hours}` : ''}|${v.ctx}|${v.a}|${v.b}|${v.p}|${v.q}|${v.claim}`,
 });
 
 const paren = (n: number) => (n < 0 ? `(${n})` : `${n}`);
 const photosOf = (v: V) => Number(val(v.a, 12).div(val(v.b, 6)).floor());
 const grains = (v: V) => v.a.mul(1000).div(val(v.b, v.q));
+
+/** Retry a generator on the same random stream until it gives a valid question. */
+function retry<T>(f: () => T): T {
+  for (let i = 0; ; i++) {
+    try {
+      return f();
+    } catch (e) {
+      if (!(e instanceof Reject) || i >= 300) throw e;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Foundation
+
+const F_CORE = [
+  {
+    stem: (a: string, b: string) => [`The population of Country A is $${a}$`, `The population of Country B is $${b}$`],
+    ask: 'Work out the difference between the population of Country A and the population of Country B.',
+  },
+  {
+    stem: (a: string, b: string) => [`Last year, a website had $${b}$ visits.`, `This year, the website had $${a}$ visits.`],
+    ask: 'Work out the increase in the number of visits.',
+  },
+  {
+    stem: (a: string, b: string) => [`Star P is $${a}$ km from the Earth.`, `Star Q is $${b}$ km from the Earth.`],
+    ask: 'How much further from the Earth is Star P than Star Q?',
+  },
+];
+const F_CORE_POWERS = [
+  [6, 8],
+  [5, 7],
+  [12, 14],
+];
+const ordinary = (m: Q, e: number) => dec(val(m, e));
+const shownF = (x: { m: Q; e: number; sf: boolean }) => (x.sf ? `$${SF(x.m, x.e)}$` : ordinary(x.m, x.e));
+
+function foundation(rng: Rng, base: V): V {
+  const isCalc = base.calc;
+  if (base.level === 'foundational') {
+    // (a) to an ordinary number, (b) a small number into standard form, (c) put four numbers in order.
+    const a = Q.of(rng.int(101, 999), 100);
+    const p = rng.int(3, 6);
+    const b = Q.of(rng.int(11, 99), 10);
+    const q = -rng.int(3, 5);
+    const e = rng.int(3, 5);
+    const ms = rng.sample([12, 15, 18, 21, 24, 27, 33, 36, 42, 48, 54, 63, 72, 81, 96], 4);
+    // Mix the powers so the order is not just the order of the first digits; two are shown as ordinary numbers.
+    const offsets = rng.shuffle([0, 1, 0, -1]);
+    const list = ms.map((m, i) => ({ m: Q.of(m, 10), e: e + offsets[i], sf: i % 2 === 0 }));
+    const vals = list.map((x) => val(x.m, x.e));
+    ensure(new Set(vals.map(String)).size === 4, 'four different numbers');
+    // The order by mantissa alone must be wrong, so the powers matter.
+    const byM = [...list].sort((x, y) => x.m.cmp(y.m)).map((x) => `${x.m}e${x.e}`);
+    const byV = [...list].sort((x, y) => val(x.m, x.e).cmp(val(y.m, y.e))).map((x) => `${x.m}e${x.e}`);
+    ensure(byM.join() !== byV.join(), 'the powers matter');
+    return { ...base, a, p, b, q, list: rng.shuffle(list) };
+  }
+  if (base.level === 'core') {
+    // A − B with different powers of 10.
+    const ctx = rng.int(0, F_CORE.length - 1);
+    const [lo, hi] = F_CORE_POWERS[ctx];
+    const p = rng.int(lo, hi);
+    const q = p - rng.int(1, 2);
+    const a = isCalc ? Q.of(rng.int(101, 999), 100) : Q.of(rng.int(11, 99), 10);
+    const b = isCalc ? Q.of(rng.int(101, 999), 100) : Q.of(rng.int(11, 99), 10);
+    ensure(!a.isInt() && !b.isInt(), 'decimal mantissas');
+    return { ...base, ctx, a, b, p, q };
+  }
+  // A rate per second, scaled up to hours (non-calculator) or days.
+  const hours = isCalc ? rng.pick([5, 8, 12, 24, 48, 72]) : rng.pick([1, 2, 5, 10]);
+  const a = isCalc ? Q.of(rng.int(11, 99), 10) : rng.pick([Q.of(2), Q.of(3), Q.of(4), Q.of(5), Q.of(25, 10), Q.of(15, 10), Q.of(12, 10)]);
+  const p = rng.int(6, 11);
+  return { ...base, ctx: rng.int(0, 1), a, p, hours };
+}
+
+const F_RATE = [
+  { who: 'A computer', what: 'calculations', verb: 'carry out' },
+  { who: 'A network cable', what: 'bits of data', verb: 'send' },
+];
+
+function renderF(v: V) {
+  if (v.level === 'foundational') {
+    return {
+      stem: [],
+      parts: [
+        part('a', 1, text(`Write $${SF(v.a, v.p)}$ as an ordinary number.`)),
+        part('b', 1, text(`Write ${ordinary(v.b, v.q)} in standard form.`)),
+        part('c', 2, text('Write these numbers in order of size. Start with the smallest number.'), text(v.list.map(shownF).join('      '))),
+      ],
+    };
+  }
+  if (v.level === 'core') {
+    const c = F_CORE[v.ctx];
+    return { stem: lines(...c.stem(SF(v.a, v.p), SF(v.b, v.q))), parts: [single(3, text(c.ask), text('Give your answer in standard form.'))] };
+  }
+  const c = F_RATE[v.ctx];
+  const time = v.hours % 24 === 0 ? `${v.hours / 24} ${v.hours === 24 ? 'day' : 'days'}` : `${v.hours} ${v.hours === 1 ? 'hour' : 'hours'}`;
+  return {
+    stem: lines(`${c.who} can ${c.verb} $${SF(v.a, v.p)}$ ${c.what} every second.`),
+    parts: [single(4, text(`Work out how many ${c.what} it can ${c.verb} in ${time}.`), text(v.calc ? 'Give your answer in standard form correct to 3 significant figures.' : 'Give your answer in standard form.'))],
+  };
+}
+
+const secondsF = (v: V) => v.hours * 3600;
+
+function answerF(v: V) {
+  if (v.level === 'foundational') {
+    const order = [...v.list].sort((x, y) => val(x.m, x.e).cmp(val(y.m, y.e)));
+    return [{ text: ordinary(v.a, v.p) }, { text: `$${SF(v.b, v.q)}$` }, { text: order.map(shownF).join(', ') }];
+  }
+  if (v.level === 'core') return [{ text: stdForm(val(v.a, v.p).sub(val(v.b, v.q))) }];
+  return [{ text: stdForm(val(v.a, v.p).mul(secondsF(v)), v.calc ? 3 : undefined) }];
+}
+
+function schemeF(v: V) {
+  if (v.level === 'foundational') {
+    return [
+      [step('B1', ordinary(v.a, v.p), `$10^{${v.p}}$ moves the digits ${v.p} places to the left (the number gets bigger).`)],
+      [step('B1', `$${SF(v.b, v.q)}$`, `Move the digits until the first number is between 1 and 10. They moved ${-v.q} places, and the number is small, so the power is $${v.q}$.`)],
+      [
+        step('B1', v.list.map((x) => ordinary(x.m, x.e)).join(', '), 'Write them all as ordinary numbers (or all in standard form) so they can be compared.'),
+        step('B1', [...v.list].sort((x, y) => val(x.m, x.e).cmp(val(y.m, y.e))).map(shownF).join(', '), 'Compare the powers of 10 first, then the first numbers. Write them as they were given.'),
+      ],
+    ];
+  }
+  if (v.level === 'core') {
+    const big = v.a.mul(pow10(v.p - v.q));
+    const diff = big.sub(v.b);
+    return [
+      [
+        step('M1', `$${SF(v.a, v.p)} = ${dec(big)} \\times 10^{${v.q}}$`, `Write both with the same power of 10 (or write both as ordinary numbers): ${ordinary(v.a, v.p)} and ${ordinary(v.b, v.q)}.`),
+        step('M1', `(${dec(big)} ${MINUS} ${dec(v.b)}) ${TIMES} $10^{${v.q}}$ = ${dec(diff)} ${TIMES} $10^{${v.q}}$`, 'Now subtract.'),
+        step('A1', stdForm(val(diff, v.q)), diff.cmp(10) >= 0 ? `${dec(diff)} is not between 1 and 10, so adjust the power.` : 'Check the first number is between 1 and 10.'),
+      ],
+    ];
+  }
+  const secs = secondsF(v);
+  const raw = v.a.mul(secs);
+  const ans = val(v.a, v.p).mul(secs);
+  const per = v.hours % 24 === 0 ? `${v.hours / 24} ${TIMES} 24 ${TIMES} 60 ${TIMES} 60` : `${v.hours} ${TIMES} 60 ${TIMES} 60`;
+  return [
+    [
+      step('P1', `${per} = ${int(secs)} seconds`, 'Change the time into seconds, to match the rate.'),
+      step('P1', `$${SF(v.a, v.p)} \\times ${int(secs).replace(/ /g, '\\,')}$`, 'Total = amount each second × number of seconds.'),
+      step('P1', `${dec(v.a)} ${TIMES} ${int(secs)} = ${dec(raw)}, so ${dec(raw)} ${TIMES} $10^{${v.p}}$`, 'Multiply the numbers; the power of 10 stays the same for now.'),
+      step('A1', stdForm(ans, v.calc ? 3 : undefined), v.calc ? 'Standard form, correct to 3 significant figures.' : 'Write it in standard form: the first number must be between 1 and 10.'),
+    ],
+  ];
+}
+
+function checkF(v: V, answers: { text: string }[]): string[] {
+  const p: string[] = [];
+  // Read the values back out of the answer text and compare with ordinary-number arithmetic.
+  const shown = (s: string) => {
+    const mm = /\$([\d.]+) \\times 10\^\{(-?\d+)\}\$/.exec(s);
+    return mm ? Q.of(mm[1]).mul(pow10(Number(mm[2]))) : Q.of(s.replace(/[\s ]/g, ''));
+  };
+  const big = (m: Q, e: number) => Q.of(BigInt(m.n) * 10n ** BigInt(Math.max(e, 0)), m.d * 10n ** BigInt(Math.max(-e, 0)));
+  if (v.level === 'foundational') {
+    if (!shown(answers[0].text).eq(big(v.a, v.p))) p.push('ordinary');
+    if (!shown(answers[1].text).eq(big(v.b, v.q))) p.push('standard form');
+    const got = answers[2].text.split(', ').map(shown);
+    for (let i = 1; i < got.length; i++) if (!got[i - 1].lt(got[i])) p.push('order');
+    if (got.length !== 4) p.push('four numbers');
+  } else if (v.level === 'core') {
+    if (!shown(answers[0].text).eq(big(v.a, v.p).sub(big(v.b, v.q)))) p.push('difference');
+  } else {
+    let total = Q.of(0);
+    for (let h = 0; h < v.hours; h++) total = total.add(big(v.a, v.p).mul(3600));
+    const got = shown(answers[0].text);
+    if (v.calc ? Math.abs(got.toNumber() / total.toNumber() - 1) > 0.005 : !got.eq(total)) p.push('total');
+  }
+  for (const a of answers) {
+    for (const mm of a.text.matchAll(/\$([\d.]+) \\times/g)) if (Number(mm[1]) < 1 || Number(mm[1]) >= 10) p.push('mantissa not in [1, 10)');
+  }
+  return p;
+}

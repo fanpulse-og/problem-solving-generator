@@ -1,5 +1,5 @@
 import { defineTemplate, type Tier } from '../../engine/types';
-import { part, single, step, text } from '../../engine/blocks';
+import { part, single, step, text, MINUS } from '../../engine/blocks';
 import { ensure, polyTex } from '../../engine/format';
 
 /**
@@ -7,6 +7,10 @@ import { ensure, polyTex } from '../../engine/format';
  * integers n with −3 < 2n + 1 ≤ 9) and Set 24 1H Q21 (integers satisfying a
  * quadratic and a linear inequality). check() tests every candidate value
  * against the original inequalities.
+ *
+ * Higher Practice and Apply have their own questions: a fraction on one side,
+ * where the x terms can end up negative (so the sign turns round), and a
+ * double inequality with $\frac{r - qn}{m}$ in the middle.
  */
 type Op = '<' | '<=' | '>' | '>=';
 interface V {
@@ -28,6 +32,7 @@ interface V {
   r1: number;
   r2: number;
   op2: Op;
+  m: number; // H foundational / core: the denominator
 }
 
 const TEX: Record<Op, string> = { '<': '<', '<=': '\\leqslant', '>': '>', '>=': '\\geqslant' };
@@ -48,8 +53,34 @@ export default defineTemplate<V>({
   calculator: 'non-calc',
 
   generate({ rng, level, tier }) {
-    const base: V = { level, tier, a: 0, b: 0, c: 0, d: 0, op: '<', lo: 0, hi: 0, q: 1, r: 0, ops: ['<', '<='], r1: 0, r2: 0, op2: '<' };
+    const base: V = { level, tier, a: 0, b: 0, c: 0, d: 0, op: '<', lo: 0, hi: 0, q: 1, r: 0, ops: ['<', '<='], r1: 0, r2: 0, op2: '<', m: 1 };
     const op = () => rng.pick(['<', '<=', '>', '>='] as const);
+    if (tier === 'H' && level === 'foundational') {
+      // (ax + b)/m op cx + d  →  (a − mc)x op md − b, sometimes with a negative coefficient.
+      const m = rng.int(2, 5);
+      const c = rng.int(1, 4);
+      const a = m * c + (rng.int(0, 1) ? 1 : -1) * rng.int(1, 4);
+      const b = rng.int(-9, 9);
+      const d = rng.int(-6, 6);
+      ensure(a > 0 && b !== 0 && d !== 0, 'tidy terms');
+      const v = { ...base, a, b, c, d, m, op: op() };
+      const k = Math.abs((m * d - b) / (a - m * c));
+      ensure(k <= 15, 'a sensible size');
+      ensure((m * d - b) % (a - m * c) !== 0 || rng.int(0, 2) === 0, 'mostly a fraction');
+      return v;
+    }
+    if (tier === 'H' && level === 'core') {
+      // lo op (r − qn)/m op hi: dividing by −q turns the signs round.
+      const m = rng.int(2, 4);
+      const q = rng.int(2, 5);
+      const r = rng.int(-6, 12);
+      const lo = rng.int(-6, 1);
+      const hi = lo + rng.int(2, 5);
+      const v = { ...base, m, q, r, lo, hi, ops: [rng.pick(['<', '<='] as const), rng.pick(['<', '<='] as const)] as [Op, Op] };
+      const n = integersHCore(v);
+      ensure(r !== 0 && n.length >= 2 && n.length <= 7, 'a short list');
+      return v;
+    }
     if (level === 'foundational' || (level === 'stretch' && tier !== 'H')) {
       const c = rng.int(1, 4);
       const a = c + rng.int(1, 4);
@@ -100,6 +131,20 @@ export default defineTemplate<V>({
   },
 
   render(v) {
+    if (v.tier === 'H' && v.level === 'foundational') {
+      const big = hSolved(v).op === '>' || hSolved(v).op === '>=';
+      const lhs = `\\frac{${lin(v.a, v.b)}}{${v.m}}`;
+      return {
+        stem: [],
+        parts: [
+          part('a', 3, text(`Solve $${lhs} ${TEX[v.op]} ${lin(v.c, v.d)}$`)),
+          part('b', 1, text(`$n$ is an integer that satisfies $${lhs.replace('x', 'n')} ${TEX[v.op]} ${lin(v.c, v.d).replace('x', 'n')}$`), text(`Write down the ${big ? 'smallest' : 'largest'} possible value of $n$.`)),
+        ],
+      };
+    }
+    if (v.tier === 'H' && v.level === 'core') {
+      return { stem: [], parts: [single(3, text(`$n$ is an integer such that $${v.lo} ${TEX[v.ops[0]]} \\frac{${rq(v)}}{${v.m}} ${TEX[v.ops[1]]} ${v.hi}$`), text('Write down all the possible values of $n$.'))] };
+    }
     if (v.level === 'foundational') {
       const big = v.op === '>' || v.op === '>=';
       return {
@@ -127,6 +172,11 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'H' && v.level === 'foundational') {
+      const s = hSolved(v);
+      return [{ text: `$x ${TEX[s.op]} ${fmt(s.num, s.den)}$` }, { text: `$n = ${hExtreme(v)}$` }];
+    }
+    if (v.tier === 'H' && v.level === 'core') return [{ text: listInts(integersHCore(v)) }];
     if (v.level === 'foundational') {
       const k = (v.d - v.b) / (v.a - v.c);
       return [{ text: `$x ${TEX[v.op]} ${k}$` }, { text: `$n = ${extreme(v)}$` }];
@@ -137,6 +187,30 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.tier === 'H' && v.level === 'foundational') {
+      const s = hSolved(v);
+      const A = v.a - v.m * v.c;
+      const R = v.m * v.d - v.b;
+      return [
+        [
+          step('M1', `$${lin(v.a, v.b)} ${TEX[v.op]} ${lin(v.m * v.c, v.m * v.d)}$`, `Multiply both sides by ${v.m}. Multiply EVERY term on the right.`),
+          step('M1', `$${lin(A, 0)} ${TEX[v.op]} ${R}$`, `Take ${v.m * v.c}x from both sides and ${v.b > 0 ? `subtract ${v.b}` : `add ${-v.b}`}.`),
+          step('A1', `$x ${TEX[s.op]} ${fmt(s.num, s.den)}$`, A < 0 ? `Divide by ${MINUS}${-A}: dividing by a NEGATIVE number turns the inequality sign round.` : `Divide by ${A}: positive, so the sign stays the same way round.`),
+        ],
+        [step('B1', `$n = ${hExtreme(v)}$`, s.num % s.den === 0 ? (s.op === '<' || s.op === '>' ? `Not ${s.num / s.den} itself: the inequality is strict.` : `${s.num / s.den} itself is allowed.`) : `The nearest integer on the correct side of $${fmt(s.num, s.den)}$.`)],
+      ];
+    }
+    if (v.tier === 'H' && v.level === 'core') {
+      const L = v.m * v.lo - v.r;
+      const H = v.m * v.hi - v.r;
+      return [
+        [
+          step('M1', `$${v.m * v.lo} ${TEX[v.ops[0]]} ${rq(v)} ${TEX[v.ops[1]]} ${v.m * v.hi}$, then $${L} ${TEX[v.ops[0]]} ${-v.q}n ${TEX[v.ops[1]]} ${H}$`, `Multiply all three parts by ${v.m}, then ${v.r > 0 ? `subtract ${v.r}` : `add ${-v.r}`}.`),
+          step('M1', `$${fmt(-L, v.q)} ${TEX[flip(v.ops[0])]} n ${TEX[flip(v.ops[1])]} ${fmt(-H, v.q)}$`, `Divide by ${MINUS}${v.q}: a negative number, so BOTH signs turn round. It reads more easily the other way: $${fmt(-H, v.q)} ${TEX[v.ops[1]]} n ${TEX[v.ops[0]]} ${fmt(-L, v.q)}$`),
+          step('A1', listInts(integersHCore(v)), 'Only whole numbers, checking each end: is it < or ⩽?'),
+        ],
+      ];
+    }
     if (v.level === 'foundational') {
       const k = (v.d - v.b) / (v.a - v.c);
       return [
@@ -181,6 +255,7 @@ export default defineTemplate<V>({
 
   check(v, answers) {
     const p: string[] = [];
+    if (v.tier === 'H' && v.level === 'foundational') return checkHFound(v, answers);
     const got = (s: string) => s.replace(/−/g, '-').split(',').map((t) => Number(t.trim()));
     if (v.level === 'foundational') {
       // Test x in steps of ¼ against the original inequality and the solution shown.
@@ -198,6 +273,7 @@ export default defineTemplate<V>({
     const want: number[] = [];
     for (let x = -100; x <= 100; x++) {
       const ok =
+        v.tier === 'H' && v.level === 'core' ? holds(v.m * v.lo, v.ops[0], v.r - v.q * x) && holds(v.r - v.q * x, v.ops[1], v.m * v.hi) :
         v.level === 'core' ? holds(v.lo, v.ops[0], v.q * x + v.r) && holds(v.q * x + v.r, v.ops[1], v.hi) :
         v.tier !== 'H' ? holds(v.a * x + v.b, v.op, v.c * x + v.d) && holds(v.r1 * x + v.r2, v.op2, v.lo) :
         holds(x * x - (v.r1 + v.r2) * x + v.r1 * v.r2, v.op, 0) && holds(v.a * x + v.b, v.op2, v.d);
@@ -207,7 +283,7 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.tier === 'H' ? 'H' : ''}|${v.a}|${v.b}|${v.c}|${v.d}|${v.op}|${v.lo}|${v.hi}|${v.q}|${v.r}|${v.ops}|${v.r1}|${v.r2}|${v.op2}`,
+  key: (v) => `${v.tier === 'H' ? `H${v.m}` : ''}|${v.a}|${v.b}|${v.c}|${v.d}|${v.op}|${v.lo}|${v.hi}|${v.q}|${v.r}|${v.ops}|${v.r1}|${v.r2}|${v.op2}`,
 });
 
 /** a/b as KaTeX, simplified. */
@@ -247,4 +323,38 @@ function integersQuad(v: V): number[] {
   // (x − r1)(x − r2) < 0 between the roots; then ax + b op2 d.
   const inside: Op = v.op === '<' ? '<' : '<=';
   return intsIn([[flip(inside), v.r1], [inside, v.r2], [v.op2, (v.d - v.b) / v.a]]);
+}
+
+/** H foundational: (a − mc)x op md − b, divided out (the sign turns round for a negative coefficient). */
+function hSolved(v: V): { op: Op; num: number; den: number } {
+  const A = v.a - v.m * v.c;
+  const R = v.m * v.d - v.b;
+  return A > 0 ? { op: v.op, num: R, den: A } : { op: flip(v.op), num: -R, den: -A };
+}
+function hExtreme(v: V): number {
+  const s = hSolved(v);
+  return s.op === '<' || s.op === '<=' ? intsIn([[s.op, s.num / s.den], ['>=', -1000]]).pop()! : intsIn([[s.op, s.num / s.den], ['<=', 1000]])[0];
+}
+/** lo op0 (r − qn)/m op1 hi  ⇔  n op0 (r − m·lo)/q and n flip(op1) (r − m·hi)/q. */
+function integersHCore(v: V): number[] {
+  return intsIn([[v.ops[0], (v.r - v.m * v.lo) / v.q], [flip(v.ops[1]), (v.r - v.m * v.hi) / v.q]]);
+}
+
+/** (r − qn) written with the number first: 5 − 3n, −4 − 2n. */
+const rq = (v: V) => `${v.r} - ${v.q}n`;
+function checkHFound(v: V, answers: { text: string }[]): string[] {
+      // Test x in steps of 1/60 against the original inequality and the solution shown.
+      const m = /x (<|\\leqslant|>|\\geqslant) (-?)(?:\\frac\{(\d+)\}\{(\d+)\}|(\d+))/.exec(answers[0].text);
+      if (!m) return ['format'];
+      const op: Op = m[1] === '<' ? '<' : m[1] === '>' ? '>' : m[1] === '\\leqslant' ? '<=' : '>=';
+      const k = (m[2] ? -1 : 1) * (m[5] ? Number(m[5]) : Number(m[3]) / Number(m[4]));
+      for (let i = -3600; i <= 3600; i++) {
+        const x = i / 60;
+        if (Math.abs(x - k) < 1e-9) continue;
+        if (holds((v.a * x + v.b) / v.m, v.op, v.c * x + v.d) !== holds(x, op, k)) return [`disagrees at x = ${x}`];
+      }
+      const n = Number(/n = (-?\d+)/.exec(answers[1].text)?.[1]);
+      const ok = (t: number) => holds(v.a * t + v.b, v.op, v.m * (v.c * t + v.d));
+      const outward = op === '>' || op === '>=' ? n - 1 : n + 1;
+      return ok(n) && !ok(outward) ? [] : ['not the extreme integer'];
 }

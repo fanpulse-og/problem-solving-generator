@@ -66,7 +66,18 @@ export default defineTemplate<V>({
       const x3 = rng.pick([1, 4, 9, 16, 25, 36].filter((x) => x !== xA));
       return { ...base, k: Q.of(k), m, y1, xA, x3 };
     }
-    const kinds: Kind[] = level === 'foundational' || tier !== 'H' ? ['x', 'inv'] : ['x2', 'x3', 'sqrt', 'inv', 'inv2', 'invsqrt'];
+    if (level === 'foundational' && tier === 'H') {
+      // Higher Practice: proportion to the square of x (Foundation has x itself).
+      const kind: Kind = rng.pick(['x2', 'inv2']);
+      const x1 = rng.int(2, 6);
+      const x2 = rng.pick([2, 3, 4, 5, 6, 8, 10].filter((x) => x !== x1));
+      const k = kind === 'x2' ? Q.of(rng.int(2, 9)) : Q.of(rng.int(1, 12) * x1 * x1);
+      const v = { ...base, kind, k, x1, x2 };
+      ensure(y(v, x2).terminatesWithin(2), 'tidy answer');
+      return v;
+    }
+    // Higher Apply avoids y ∝ 1/x, which is Foundation content (replaced in place by 1/x², so other codes keep their question).
+    const kinds: Kind[] = level === 'foundational' || tier !== 'H' ? ['x', 'inv'] : ['x2', 'x3', 'sqrt', 'inv2', 'inv2', 'invsqrt'];
     const kind = rng.pick(kinds);
     const sq = kind === 'sqrt' || kind === 'invsqrt';
     const pickX = () => (sq ? rng.pick([1, 4, 9, 16, 25, 36, 49, 64, 100]) : rng.int(2, kind === 'x3' ? 5 : 12));

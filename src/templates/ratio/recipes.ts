@@ -1,6 +1,8 @@
-import { defineTemplate } from '../../engine/types';
-import { box, single, step, text, DIV, TIMES } from '../../engine/blocks';
-import { approx, dec, ensure } from '../../engine/format';
+import { defineTemplate, type MarkStep, type PartAnswer, type QuestionContent, type Tier } from '../../engine/types';
+import { box, part, single, step, text, DIV, MINUS, TIMES } from '../../engine/blocks';
+import { Reject, approx, dec, ensure, ratio } from '../../engine/format';
+import { gcdInt } from '../../engine/rational';
+import type { Rng } from '../../engine/rng';
 import { Q } from '../../engine/rational';
 import { names } from '../../contexts/names';
 
@@ -13,6 +15,9 @@ import { names } from '../../contexts/names';
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
+  tier: Tier;
+  /** Higher versions (see ALT). */
+  e: Record<string, number>;
   name: string;
   r: number; // recipe index
   amounts: number[]; // per batch
@@ -40,7 +45,11 @@ export default defineTemplate<V>({
   styleByLevel: { core: 'decide' },
   calculator: 'either',
 
-  generate({ rng, level, calc }) {
+  generate({ rng, level, calc, tier }) {
+    if (tier === 'H') {
+      const [name] = names(rng, 1);
+      return retry(() => ALT[level].gen(rng, { level, tier, e: {}, name, r: 0, amounts: [], have: [], target: 0 }));
+    }
     const [name] = names(rng, 1);
     const r = rng.int(0, RECIPES.length - 1);
     const R = RECIPES[r];
@@ -52,7 +61,7 @@ export default defineTemplate<V>({
     ensure(target.isInt() && amounts.every((a) => f.mul(a).terminatesWithin(1)), 'tidy amounts');
     const isEgg = (i: number) => R.ings[i][0] === 'eggs';
     ensure(amounts.every((a, i) => !isEgg(i) || f.mul(a).isInt()), 'whole eggs');
-    const v: V = { level, name, r, amounts, have: [], target: target.toInt() };
+    const v: V = { level, tier, e: {}, name, r, amounts, have: [], target: target.toInt() };
     if (level === 'foundational') return v;
     // What they have: plenty of most things, and (core) exactly one ingredient short, or none.
     const need = amounts.map((a) => f.mul(a));
@@ -72,10 +81,12 @@ export default defineTemplate<V>({
   },
 
   validate(v) {
+    if (v.tier === 'H') return Object.values(v.e).every((x) => x >= 0) ? [] : ['positive values'];
     return v.amounts.every((a) => a > 0) ? [] : ['amounts'];
   },
 
   render(v) {
+    if (v.tier === 'H') return ALT[v.level].render(v);
     const R = RECIPES[v.r];
     const recipe = box(`Ingredients for ${R.batch} ${R.item}`, ...R.ings.map(([n, u], i) => ingLine(n as string, u as string, v.amounts[i])));
     if (v.level === 'foundational') {
@@ -95,6 +106,7 @@ export default defineTemplate<V>({
   },
 
   answer(v) {
+    if (v.tier === 'H') return ALT[v.level].answer(v);
     const R = RECIPES[v.r];
     const f = Q.of(v.target, R.batch);
     if (v.level === 'foundational') return [{ text: R.ings.map(([n, u], i) => ingLine(n as string, u as string, f.mul(v.amounts[i]))).join(', ') }];
@@ -108,6 +120,7 @@ export default defineTemplate<V>({
   },
 
   markScheme(v) {
+    if (v.tier === 'H') return ALT[v.level].scheme(v);
     const R = RECIPES[v.r];
     const f = Q.of(v.target, R.batch);
     const scale = `${v.target} ${DIV} ${R.batch} = ${dec(f)}`;
@@ -145,6 +158,7 @@ export default defineTemplate<V>({
   },
 
   check(v, answers) {
+    if (v.tier === 'H') return ALT[v.level].check(v, answers);
     const p: string[] = [];
     const R = RECIPES[v.r];
     if (v.level === 'foundational') {
@@ -167,10 +181,197 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.r}|${v.amounts}|${v.have}|${v.target}`,
+  key: (v) => (v.tier === 'H' ? `H|${v.level}|${JSON.stringify(v.e)}|` : '') + `${v.r}|${v.amounts}|${v.have}|${v.target}`,
 });
 
 function maxItems(v: V): number {
   const R = RECIPES[v.r];
   return Math.min(...R.ings.map((_, i) => Math.floor((v.have[i] * R.batch) / v.amounts[i])));
+}
+
+// ---------------------------------------------------------------- Higher
+// KS3 and Foundation keep the questions above. Higher writes a recipe as a
+// ratio and scales from a mass in kg, adds two recipes that share an ingredient
+// sold in blocks, and works backwards from a difference between two ingredients.
+
+interface Alt {
+  gen: (rng: Rng, v: V) => V;
+  render: (v: V) => QuestionContent;
+  answer: (v: V) => PartAnswer[];
+  scheme: (v: V) => MarkStep[][];
+  check: (v: V, a: PartAnswer[]) => string[];
+}
+function retry<T>(f: () => T): T {
+  for (let i = 0; ; i++) {
+    try {
+      return f();
+    } catch (e) {
+      if (!(e instanceof Reject) || i >= 200) throw e;
+    }
+  }
+}
+/** Ingredient indices measured in grams. */
+const grams = (r: number) => RECIPES[r].ings.map((x, i) => (x[1] === 'g' ? i : -1)).filter((i) => i >= 0);
+const pick = (rng: Rng, r: number) => RECIPES[r].ings.map(([, , lo, hi, st]) => rng.step(lo as number, hi as number, st as number));
+const recipeBox = (r: number, amounts: number[]) => box(`Ingredients for ${RECIPES[r].batch} ${RECIPES[r].item}`, ...RECIPES[r].ings.map(([n, u], i) => ingLine(n as string, u as string, amounts[i])));
+const BUTTER = [0, 3, 1]; // index of butter in each recipe
+const kg = (g: number) => `${dec(Q.of(g, 1000))} kg`;
+
+const ALT: Record<V['level'], Alt> = {
+  // Practice: two ingredients as a ratio, then scale from an amount in kg.
+  foundational: {
+    gen(rng, v) {
+      const r = rng.int(0, RECIPES.length - 1);
+      const amounts = pick(rng, r);
+      const [i, j] = rng.sample(grams(r), 2);
+      ensure(amounts[i] !== amounts[j], 'different amounts');
+      const X = rng.step(1, 6, 1) * 500 + rng.pick([0, 250]);
+      ensure(X !== amounts[i] && Q.of(X * amounts[j], amounts[i]).terminatesWithin(1), 'a tidy amount');
+      return { ...v, r, amounts, e: { i, j, X } };
+    },
+    render(v) {
+      const R = RECIPES[v.r];
+      const { i, j, X } = v.e;
+      const [ni, nj] = [R.ings[i][0], R.ings[j][0]];
+      return {
+        stem: [text(`Here is a list of ingredients for making ${R.batch} ${R.item}.`), recipeBox(v.r, v.amounts)],
+        parts: [
+          part('a', 1, text(`Write the ratio  ${ni} : ${nj}  in its simplest form.`)),
+          part('b', 2, text(`${v.name} uses all of ${kg(X)} of ${ni} to make ${R.item} with this recipe.`), text(`How many grams of ${nj} does ${v.name} need?`)),
+        ],
+      };
+    },
+    answer(v) {
+      const { i, j, X } = v.e;
+      const g = gcdInt(v.amounts[i], v.amounts[j]);
+      return [{ text: ratio(v.amounts[i] / g, v.amounts[j] / g) }, { text: `${dec(Q.of(X * v.amounts[j], v.amounts[i]))} g` }];
+    },
+    scheme(v) {
+      const R = RECIPES[v.r];
+      const { i, j, X } = v.e;
+      const [ai, aj] = [v.amounts[i], v.amounts[j]];
+      const g = gcdInt(ai, aj);
+      return [
+        [step('B1', `${ai} : ${aj} = ${ratio(ai / g, aj / g)}`, `Divide both by ${g}, the highest common factor.`)],
+        [step('M1', `${kg(X)} = ${X} g; ${X} ${DIV} ${ai / g} ${TIMES} ${aj / g}`, `Change kg to g, then use the ratio: ${R.ings[j][0]} is ${frac2(aj / g, ai / g)} of the ${R.ings[i][0]}.`), step('A1', `${dec(Q.of(X * aj, ai))} g`, 'Check the units: grams.')],
+      ];
+    },
+    check(v, a) {
+      // Scale factor from the recipe: X ÷ (amount in the recipe).
+      const { i, j, X } = v.e;
+      const f = Q.of(X, v.amounts[i]);
+      const p: string[] = [];
+      const [x, y] = a[0].text.split(' : ').map(Number);
+      if (x * v.amounts[j] !== y * v.amounts[i] || gcdInt(x, y) !== 1) p.push('ratio');
+      if (a[1].text !== `${dec(f.mul(v.amounts[j]))} g`) p.push('amount');
+      return p;
+    },
+  },
+  // Apply: two recipes share butter, sold in 250 g blocks.
+  core: {
+    gen(rng, v) {
+      const [r1, r2] = rng.sample([0, 1, 2], 2);
+      const a1 = pick(rng, r1);
+      const a2 = pick(rng, r2);
+      const f1 = rng.pick([Q.of(3, 2), Q.of(2), Q.of(5, 2), Q.of(3), Q.of(4)]);
+      const f2 = rng.pick([Q.of(3, 2), Q.of(2), Q.of(5, 2), Q.of(3), Q.of(4)]);
+      const b = f1.mul(a1[BUTTER[r1]]).add(f2.mul(a2[BUTTER[r2]]));
+      ensure(f1.mul(a1[BUTTER[r1]]).isInt() && f2.mul(a2[BUTTER[r2]]).isInt() && b.toInt() % 250 !== 0, 'butter needs rounding up to whole blocks');
+      return { ...v, r: r1, amounts: a1, e: { r2, T1: f1.mul(RECIPES[r1].batch).toInt(), T2: f2.mul(RECIPES[r2].batch).toInt(), b1: a1[BUTTER[r1]], b2: a2[BUTTER[r2]] } };
+    },
+    render(v) {
+      const { r2, T1, T2, b1, b2 } = v.e;
+      const [A, B] = [RECIPES[v.r], RECIPES[r2]];
+      return {
+        stem: [text(`${v.name} is making ${A.item} and ${B.item} for a party.`), box(`${A.batch} ${A.item}`, `${b1} g butter`), box(`${B.batch} ${B.item}`, `${b2} g butter`), text(`${v.name} wants to make ${T1} ${A.item} and ${T2} ${B.item}.`), text('Butter is sold in 250 g blocks.')],
+        parts: [single(4, text(`Work out the least number of blocks of butter ${v.name} needs to buy.`))],
+      };
+    },
+    answer(v) {
+      const { r2, T1, T2, b1, b2 } = v.e;
+      const b = Q.of(T1 * b1, RECIPES[v.r].batch).add(Q.of(T2 * b2, RECIPES[r2].batch));
+      return [{ text: `${Math.ceil(b.toNumber() / 250)} blocks` }];
+    },
+    scheme(v) {
+      const { r2, T1, T2, b1, b2 } = v.e;
+      const [A, B] = [RECIPES[v.r], RECIPES[r2]];
+      const x = Q.of(T1 * b1, A.batch).toInt();
+      const y = Q.of(T2 * b2, B.batch).toInt();
+      return [
+        [
+          step('P1', `${A.item}: ${T1} ${DIV} ${A.batch} = ${dec(Q.of(T1, A.batch))}, ${b1} ${TIMES} ${dec(Q.of(T1, A.batch))} = ${x} g`, `Scale the butter for ${T1} ${A.item}.`),
+          step('P1', `${B.item}: ${T2} ${DIV} ${B.batch} = ${dec(Q.of(T2, B.batch))}, ${b2} ${TIMES} ${dec(Q.of(T2, B.batch))} = ${y} g`, `Scale the butter for ${T2} ${B.item}.`),
+          step('P1', `${x} + ${y} = ${x + y} g; ${x + y} ${DIV} 250 = ${approx(Q.of(x + y, 250))}`, 'Total butter, then how many blocks that is.'),
+          step('A1', `${Math.ceil((x + y) / 250)} blocks`, 'Round UP: a part block is not enough, so buy a whole one.'),
+        ],
+      ];
+    },
+    check(v, a) {
+      // Add blocks one at a time until there is enough butter for both.
+      const { r2, T1, T2, b1, b2 } = v.e;
+      const need = Q.of(T1 * b1, RECIPES[v.r].batch).add(Q.of(T2 * b2, RECIPES[r2].batch));
+      let n = 0;
+      while (need.gt(n * 250)) n++;
+      return a[0].text === `${n} blocks` ? [] : [`expected ${n}`];
+    },
+  },
+  // Extend: from the difference between two ingredients back to the number made.
+  stretch: {
+    gen(rng, v) {
+      const r = rng.int(0, RECIPES.length - 1);
+      const amounts = pick(rng, r);
+      const [i, j] = rng.sample(grams(r), 2);
+      ensure(amounts[i] > amounts[j], 'more of the first');
+      const f = rng.pick([Q.of(3, 2), Q.of(5, 2), Q.of(3), Q.of(7, 2), Q.of(4), Q.of(5), Q.of(5, 4), Q.of(9, 4)]);
+      const k = rng.pick(RECIPES[r].ings.map((_, x) => x).filter((x) => x !== i && x !== j));
+      const n = f.mul(RECIPES[r].batch);
+      ensure(n.isInt() && f.mul(amounts[i] - amounts[j]).isInt() && f.mul(amounts[k]).terminatesWithin(1), 'whole numbers');
+      ensure(RECIPES[r].ings[k][0] !== 'eggs' || f.mul(amounts[k]).isInt(), 'whole eggs');
+      return { ...v, r, amounts, e: { i, j, k, n: n.toInt() } };
+    },
+    render(v) {
+      const R = RECIPES[v.r];
+      const { i, j, k, n } = v.e;
+      const D = (n * (v.amounts[i] - v.amounts[j])) / R.batch;
+      const [nk, uk] = R.ings[k];
+      return {
+        stem: [text(`Here is a list of ingredients for making ${R.batch} ${R.item}.`), recipeBox(v.r, v.amounts), text(`${v.name} makes some ${R.item} using this recipe.`), text(`${v.name} uses ${D} g more ${R.ings[i][0]} than ${R.ings[j][0]}.`)],
+        parts: [part('a', 3, text(`Work out how many ${R.item} ${v.name} makes.`)), part('b', 1, text(uk ? `How much ${nk} does ${v.name} use?` : `How many ${nk} does ${v.name} use?`))],
+      };
+    },
+    answer(v) {
+      const R = RECIPES[v.r];
+      const { k, n } = v.e;
+      return [{ text: `${n} ${R.item}` }, { text: ingLine(R.ings[k][0] as string, R.ings[k][1] as string, Q.of(n * v.amounts[k], R.batch)) }];
+    },
+    scheme(v) {
+      const R = RECIPES[v.r];
+      const { i, j, k, n } = v.e;
+      const d = v.amounts[i] - v.amounts[j];
+      const D = (n * d) / R.batch;
+      const f = Q.of(n, R.batch);
+      return [
+        [
+          step('P1', `In the recipe: ${v.amounts[i]} ${MINUS} ${v.amounts[j]} = ${d} g more ${R.ings[i][0]}`, `The difference for ${R.batch} ${R.item}.`),
+          step('P1', `${D} ${DIV} ${d} = ${dec(f)}`, 'How many times bigger the difference is: the scale factor.'),
+          step('A1', `${dec(f)} ${TIMES} ${R.batch} = ${n} ${R.item}`, 'Scale the number of items by the same factor.'),
+        ],
+        [step('B1', `${v.amounts[k]} ${TIMES} ${dec(f)} = ${ingLine(R.ings[k][0] as string, R.ings[k][1] as string, f.mul(v.amounts[k]))}`, 'Every ingredient is scaled by the same factor.')],
+      ];
+    },
+    check(v, a) {
+      // Try every number of items until the difference matches.
+      const R = RECIPES[v.r];
+      const { i, j, k, n } = v.e;
+      const D = Q.of(n * (v.amounts[i] - v.amounts[j]), R.batch);
+      let m = 1;
+      while (m < 1000 && !Q.of(m * (v.amounts[i] - v.amounts[j]), R.batch).eq(D)) m++;
+      const amt = (Q.of(v.amounts[k], R.batch).mul(m));
+      return a[0].text === `${m} ${R.item}` && a[1].text === ingLine(R.ings[k][0] as string, R.ings[k][1] as string, amt) ? [] : ['items'];
+    },
+  },
+};
+
+function frac2(n: number, d: number): string {
+  return n % d === 0 ? `${n / d} times` : `$\\frac{${n}}{${d}}$`;
 }
