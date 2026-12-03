@@ -3,7 +3,8 @@ import { buildSet, eligibleTemplates } from '../src/engine/generate';
 import { TEMPLATES, subtopicsByStrand, templateById } from '../src/engine/registry';
 import { levelsFor, type Strand, type Tier } from '../src/engine/types';
 import { pickStrand, pickSubtopic, strandState, withTier } from '../src/components/Controls';
-import { DEFAULT_OPTIONS, questionFromCode, readHash } from '../src/state';
+import { DEFAULT_OPTIONS, readHash } from '../src/state';
+import { questionFromCode } from '../src/bank';
 
 // Content that is Higher only in the Edexcel GCSE (9–1) specification (bold, or Higher-only references).
 const HIGHER_ONLY = ['alg-completing-square', 'alg-quadratic-area', 'alg-iteration', 'alg-circles-lines', 'geom-circle-theorems', 'geom-pythagoras-3d', 'geom-sine-cosine-rule', 'geom-vectors', 'num-recurring-decimals', 'num-index-equations', 'num-bounds', 'stats-cumulative-frequency', 'stats-histogram', 'stats-iqr-compare', 'num-surds', 'alg-functions', 'alg-quadratic-sequences'];

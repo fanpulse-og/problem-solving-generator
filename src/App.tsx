@@ -1,15 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { addOne, buildSet, regenerate, type SetOptions } from './engine/generate';
-import { TEMPLATES } from './engine/registry';
+import type { SetOptions } from './engine/generate';
 import { LEVELS, type Question } from './engine/types';
 import { HomeView } from './views/HomeView';
-import { buildMock, MOCKS } from './engine/mock';
+import { MOCKS } from './engine/mock';
 import { TuitionButton } from './components/Tuition';
 import type { Clear } from './components/ClearSet';
-import { withTier } from './components/Controls';
+import { withTier } from './engine/topics';
 import type { Strand, Tier } from './engine/types';
-import { DEFAULT_SHEET, DEFAULT_TITLE, questionFromCode, readHash, titleFor, writeHash, type SheetOptions, type View } from './state';
-import { defaultExample, exampleFor } from './engine/example';
+import { DEFAULT_SHEET, DEFAULT_TITLE, readHash, titleFor, writeHash, type SheetOptions, type View } from './state';
 import { loadSaved, storeSaved, type SavedSet } from './saved';
 import { freshSeed } from './engine/rng';
 
@@ -32,15 +30,21 @@ const Logo = () => (
   </svg>
 );
 
-const fromCodes = (codes: string[]) => codes.map(questionFromCode).filter((q): q is Question => q !== null);
+// The question generators (every template) are a separate download: the home page
+// shows without them, and they load in the background or as soon as they're needed.
+type Bank = typeof import('./bank');
+let bankPromise: Promise<Bank> | null = null;
+const loadBank = () => (bankPromise ??= import('./bank'));
+const fromCodes = (b: Bank, codes: string[]) => codes.map(b.questionFromCode).filter((q): q is Question => q !== null);
 
 export default function App() {
-  const initial = readHash();
+  const [initial] = useState(readHash);
   const [view, setView] = useState<View>(initial.view);
   const [options, setOptions] = useState<SetOptions>(initial.options);
-  const [questions, setQuestions] = useState<Question[]>(() => initial.codes.map(questionFromCode).filter((q): q is Question => q !== null));
+  // Filled from the link's codes once the generators have loaded.
+  const [questions, setQuestions] = useState<Question[]>([]);
   const [index, setIndex] = useState(Math.min(initial.index, Math.max(0, initial.codes.length - 1)));
-  const [example, setExample] = useState<Question | null>(() => (initial.example ? questionFromCode(initial.example) : null));
+  const [example, setExample] = useState<Question | null>(null);
   const [title, setTitle] = useState(initial.title ?? DEFAULT_TITLE);
   const [sheet, setSheet] = useState<SheetOptions>(initial.sheet ?? DEFAULT_SHEET);
   // Locked questions are kept when the set is generated again; stored by code.
@@ -48,13 +52,47 @@ export default function App() {
   const [saved, setSaved] = useState<SavedSet[]>(() => loadSaved());
   const [saveError, setSaveError] = useState(false);
 
+  const [bank, setBank] = useState<Bank | null>(null);
+  const bankRef = useRef<Bank | null>(null);
+  const loaded = (b: Bank) => {
+    if (bankRef.current) return;
+    bankRef.current = b;
+    // Now the questions in the link can be built.
+    setQuestions(fromCodes(b, initial.codes));
+    setExample(initial.example ? b.questionFromCode(initial.example) : null);
+    setBank(b);
+  };
+  /** Run now if the generators are here, otherwise as soon as they arrive. */
+  const withBank = (fn: (b: Bank) => void) => {
+    if (bankRef.current) fn(bankRef.current);
+    else
+      loadBank().then((b) => {
+        loaded(b);
+        fn(b);
+      });
+  };
+  useEffect(() => {
+    if (bank) return;
+    // A link to a set, or any view but home, needs them straight away; the home page fetches them when idle.
+    if (view !== 'home' || initial.codes.length || initial.example) {
+      loadBank().then(loaded);
+      return;
+    }
+    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const id = idle(() => loadBank().then(loaded));
+    return () => cancel(id);
+  }, [view, bank]);
+
   // Keep the URL in step with the state, so the page can be bookmarked or shared.
   useEffect(() => {
+    // Until the link's questions are built, leave the address as it is.
+    if (!bank) return;
     const lockedAt = questions.flatMap((q, i) => (locked.has(q.code) ? [i] : []));
     const hash = writeHash({ view, codes: questions.map((q) => q.code), index, options, example: example?.code, title: title === DEFAULT_TITLE ? undefined : title, sheet, locked: lockedAt });
     // An empty hash means nothing to remember: keep the plain address.
     if (hash !== location.hash) history.replaceState(null, '', hash || location.pathname + location.search);
-  }, [view, questions, index, options, example, title, sheet, locked]);
+  }, [bank, view, questions, index, options, example, title, sheet, locked]);
 
   useEffect(() => {
     const onHash = () => {
@@ -64,10 +102,12 @@ export default function App() {
       setOptions(s.options);
       setIndex(s.index);
       setTitle(s.title ?? DEFAULT_TITLE);
-      setExample(s.example ? questionFromCode(s.example) : null);
       setSheet(s.sheet ?? DEFAULT_SHEET);
       setLocked(new Set((s.locked ?? []).map((i) => s.codes[i]).filter(Boolean)));
-      if (s.codes.join() !== questions.map((q) => q.code).join()) setQuestions(fromCodes(s.codes));
+      withBank((b) => {
+        setExample(s.example ? b.questionFromCode(s.example) : null);
+        if (s.codes.join() !== questions.map((q) => q.code).join()) setQuestions(fromCodes(b, s.codes));
+      });
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -76,24 +116,25 @@ export default function App() {
   // The title follows the chosen topics until someone types their own.
   const autoTitle = useRef(DEFAULT_TITLE);
   const generateWith = useCallback(
-    (o: SetOptions, keep: Question[]) => {
-      const set = buildSet(TEMPLATES, o, freshSeed(), keep);
+    (o: SetOptions, keep: Question[]) =>
+      withBank((b) => {
+      const set = b.buildSet(b.TEMPLATES, o, freshSeed(), keep);
       setQuestions(set);
       setIndex(0);
-      setExample(defaultExample(set, TEMPLATES));
+      setExample(b.defaultExample(set, b.TEMPLATES));
       const was = autoTitle.current;
       autoTitle.current = titleFor(o);
       setTitle((t) => (t === DEFAULT_TITLE || t === was ? autoTitle.current : t));
       // A new set is not a version of the last one, nor a timed paper.
       setSheet((sh) => ({ ...sh, version: '', time: 0 }));
-    },
+      }),
     [],
   );
   const generate = useCallback(() => generateWith(options, questions.filter((q) => locked.has(q.code))), [options, questions, locked, generateWith]);
 
   const regen = useCallback(
     (i: number) => {
-      setQuestions((qs) => qs.map((q, j) => (j === i ? regenerate(q, qs) : q)));
+      withBank((b) => setQuestions((qs) => qs.map((q, j) => (j === i ? b.regenerate(q, qs) : q))));
     },
     [],
   );
@@ -157,8 +198,9 @@ export default function App() {
       setQuestions((qs) => [...qs.slice(0, at), q, ...qs.slice(at)]);
       if (wasLocked) setLocked((l) => new Set(l).add(q.code));
     },
-    addOne: () => {
-      const q = addOne(TEMPLATES, options, questions);
+    addOne: () =>
+      withBank((b) => {
+      const q = b.addOne(b.TEMPLATES, options, questions);
       if (!q) return;
       // After the last question at the same level, so the stages stay together.
       const order = (l: string) => LEVELS.findIndex((x) => x.id === l);
@@ -167,8 +209,8 @@ export default function App() {
         if (order(x.level) <= order(q.level)) at = i + 1;
       });
       setQuestions((qs) => [...qs.slice(0, at), q, ...qs.slice(at)]);
-      if (!example) setExample(defaultExample([...questions, q], TEMPLATES));
-    },
+      if (!example) setExample(b.defaultExample([...questions, q], b.TEMPLATES));
+      }),
   };
   // Keep a regenerated question's lock (its code changes).
   const regenKeepingLock = (i: number) => {
@@ -201,9 +243,11 @@ export default function App() {
       ]),
     open: (s: SavedSet) => {
       setOptions(s.options);
-      setQuestions(fromCodes(s.codes));
+      withBank((b) => {
+        setQuestions(fromCodes(b, s.codes));
+        setExample(s.example ? b.questionFromCode(s.example) : null);
+      });
       setLocked(new Set(s.locked ?? []));
-      setExample(s.example ? questionFromCode(s.example) : null);
       setTitle(s.title ?? DEFAULT_TITLE);
       // Sets saved before the example was optional always had one.
       setSheet({ ...DEFAULT_SHEET, ...s.sheet, example: s.sheet?.example ?? !!s.example });
@@ -223,7 +267,7 @@ export default function App() {
   const tabs: [View, string, string?][] = [
     ['build', 'Build'],
     ['bank', 'Question bank', 'Bank'],
-    ['board', 'Board'],
+    ['board', 'Present'],
     ['worksheet', 'Worksheet'],
     ['practice', 'Practice'],
   ];
@@ -296,7 +340,7 @@ export default function App() {
               if (!spec) return;
               setOptions((o) => withTier(o, spec.tier));
               setLocked(new Set());
-              setQuestions(buildMock(TEMPLATES, spec));
+              withBank((b) => setQuestions(b.buildMock(b.TEMPLATES, spec)));
               setIndex(0);
               setExample(null);
               autoTitle.current = spec.label;
@@ -307,6 +351,9 @@ export default function App() {
             }}
           />
         )}
+        {view !== 'home' && !bank ? (
+          <p className="loading">Loading…</p>
+        ) : (
         <Suspense fallback={<p className="loading">Loading…</p>}>
         {view === 'build' && (
           <BuilderView
@@ -336,18 +383,20 @@ export default function App() {
             onTitle={setTitle}
             onSheet={(s) => {
               // Switching the example on needs one to show.
-              if (s.example && !example) setExample(defaultExample(questions, TEMPLATES));
+              if (s.example && !example) withBank((b) => setExample(b.defaultExample(questions, b.TEMPLATES)));
               setSheet(s);
             }}
             onQuestions={(qs) => {
               setQuestions(qs);
               setIndex(0);
             }}
-            onExampleTemplate={(id) => {
-              const t = TEMPLATES.find((x) => x.id === id);
-              if (t) setExample(exampleFor(t, questions));
-            }}
-            onNewExample={() => setExample(example ? exampleFor(example.template, questions) : defaultExample(questions, TEMPLATES))}
+            onExampleTemplate={(id) =>
+              withBank((b) => {
+                const t = b.templateById(id);
+                if (t) setExample(b.exampleFor(t, questions));
+              })
+            }
+            onNewExample={() => withBank((b) => setExample(example ? b.exampleFor(example.template, questions) : b.defaultExample(questions, b.TEMPLATES)))}
             onBuild={() => setView('build')}
           />
         )}
@@ -361,16 +410,28 @@ export default function App() {
               setLocked(new Set());
               generateWith(o, []);
             }}
-            onAgain={() => {
-              const fresh: Question[] = [];
-              questions.forEach((q, i) => fresh.push(regenerate(q, [...fresh, ...questions.slice(i)])));
-              setLocked(new Set());
-              setQuestions(fresh);
-              setIndex(0);
-            }}
+            onAgain={() =>
+              withBank((b) => {
+                const fresh: Question[] = [];
+                questions.forEach((q, i) => fresh.push(b.regenerate(q, [...fresh, ...questions.slice(i)])));
+                setLocked(new Set());
+                setQuestions(fresh);
+                setIndex(0);
+              })
+            }
+            onRedo={(which) =>
+              withBank((b) => {
+                const fresh: Question[] = [];
+                which.forEach((i) => fresh.push(b.regenerate(questions[i], [...fresh, ...questions])));
+                setLocked(new Set());
+                setQuestions(fresh);
+                setIndex(0);
+              })
+            }
           />
         )}
         </Suspense>
+        )}
       </main>
     </div>
   );

@@ -1969,3 +1969,256 @@ dialog.report-dialog::backdrop {
   color: var(--ink-soft);
   font-size: 0.82rem;
 }
+
+/* ---------- Brighter, friendlier look (screen only; print keeps the plain style) ---------- */
+@media screen {
+  :root {
+    --accent: #2563eb;
+    --accent-dark: #1d4ed8;
+    --good: #15803d;
+    --good-soft: #dcfce7;
+    --bad: #b91c1c;
+    --bad-soft: #fee2e2;
+    --warn-soft: #fef3c7;
+    --radius: 14px;
+    --strand-number: #2563eb;
+    --strand-algebra: #7c3aed;
+    --strand-ratio: #db2777;
+    --strand-geometry: #0d9488;
+    --strand-statistics: #ea580c;
+    --strand-probability: #ca8a04;
+  }
+  button,
+  a.button-link {
+    border-radius: 10px;
+    transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.08s;
+  }
+  button:active:not(:disabled) {
+    transform: translateY(1px) scale(0.98);
+  }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 2px 0 var(--accent-dark), 0 4px 12px rgba(37, 99, 235, 0.25);
+  }
+  button.primary:hover:not(:disabled) {
+    background: var(--accent-dark);
+  }
+
+  /* Home: a quick start in the hero. */
+  .hero {
+    background: radial-gradient(1200px 400px at 50% -10%, #dbeafe 0%, rgba(219, 234, 254, 0) 70%);
+    border-radius: 0 0 28px 28px;
+  }
+  .quick-start {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.9rem;
+    margin-top: 1.6rem;
+  }
+  .quick-tiers {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.35rem;
+    border-radius: 16px;
+    background: var(--paper);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  }
+  .quick-tiers button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 7.5rem;
+    min-height: 44px;
+    padding: 0.45rem 0.9rem;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    line-height: 1.2;
+  }
+  .quick-tiers button small {
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+  }
+  .quick-tiers button.on {
+    border-color: var(--accent);
+    background: var(--brand-soft);
+    color: var(--accent-dark);
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+  }
+  button.cta-big {
+    padding: 0.8rem 1.8rem;
+    font-size: 1.1rem;
+    border-radius: 14px;
+  }
+  button.cta-second {
+    padding: 0.8rem 1.4rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+    border-width: 2px;
+    border-radius: 14px;
+  }
+  .hero-more {
+    color: var(--ink-soft);
+    font-size: 0.95rem;
+  }
+
+  /* Level cards and topic chips. */
+  .level-card {
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  .level-card-actions {
+    align-items: center;
+  }
+  .chips button {
+    min-height: 32px;
+    padding: 0.25rem 0.8rem;
+    border-width: 1.5px;
+    font-weight: 600;
+  }
+  .chips button[class^='strand-'] {
+    --c: var(--accent);
+    border-color: color-mix(in srgb, var(--c) 45%, white);
+    background: color-mix(in srgb, var(--c) 9%, white);
+    color: color-mix(in srgb, var(--c) 80%, black);
+  }
+  .chips button[class^='strand-']:hover {
+    border-color: var(--c);
+    background: color-mix(in srgb, var(--c) 18%, white);
+  }
+  .chips .strand-number { --c: var(--strand-number); }
+  .chips .strand-algebra { --c: var(--strand-algebra); }
+  .chips .strand-ratio { --c: var(--strand-ratio); }
+  .chips .strand-geometry { --c: var(--strand-geometry); }
+  .chips .strand-statistics { --c: var(--strand-statistics); }
+  .chips .strand-probability { --c: var(--strand-probability); }
+
+  /* Practice: progress dots, a clear verdict, hints, big self-marking buttons, the score. */
+  .practice-dots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: center;
+    margin: 0.25rem 0 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  .practice-dots button {
+    width: 28px;
+    height: 12px;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: var(--line);
+  }
+  .practice-dots button.started { background: #93c5fd; }
+  .practice-dots button.right { background: var(--good); }
+  .practice-dots button.wrong { background: var(--bad); }
+  .practice-dots button.here {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .practice-answers-h {
+    margin: 0 0 0.5rem;
+    font-size: 1.05rem;
+  }
+  .practice-part input {
+    min-height: 44px;
+    font-size: 1.1rem;
+    border-radius: 10px;
+  }
+  .verdict {
+    margin: 0.75rem 0;
+    padding: 0.75rem 1rem;
+    border-radius: 12px;
+    font-size: 1.15rem;
+    font-weight: 700;
+    animation: pop 0.25s ease-out;
+  }
+  .verdict.right { background: var(--good-soft); color: var(--good); }
+  .verdict.wrong { background: var(--bad-soft); color: var(--bad); }
+  .verdict.again { background: var(--warn-soft); color: #92400e; font-size: 1rem; }
+  @keyframes pop {
+    from { transform: scale(0.96); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .verdict { animation: none; }
+    button:active:not(:disabled) { transform: none; }
+  }
+  .practice-hint {
+    margin: 0.5rem 0;
+    padding: 0.6rem 0.9rem;
+    border-left: 4px solid var(--strand-probability);
+    border-radius: 8px;
+    background: var(--warn-soft);
+  }
+  .self-mark {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .self-mark button {
+    min-height: 44px;
+    padding: 0.5rem 1.1rem;
+    font-weight: 700;
+    border-width: 2px;
+  }
+  .self-mark .self-right { border-color: var(--good); color: var(--good); background: var(--good-soft); }
+  .self-mark .self-wrong { border-color: var(--bad); color: var(--bad); background: var(--bad-soft); }
+  .score {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.5rem;
+  }
+  .score-pct {
+    font-size: 2.6rem;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .score-bar {
+    flex: 1;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .score-bar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent), var(--good));
+  }
+  .practice-start {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+}
+@media screen and (max-width: 480px) {
+  .quick-tiers {
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+  .quick-tiers button {
+    flex: 1;
+    min-width: 0;
+    padding: 0.45rem 0.3rem;
+  }
+}

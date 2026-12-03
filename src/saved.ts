@@ -1,5 +1,5 @@
 import type { SetOptions } from './engine/generate';
-import { currentSubtopics } from './engine/registry';
+import { currentSubtopics } from './engine/topics';
 import type { SheetOptions } from './state';
 
 /** A set saved in this browser (localStorage). It holds codes, so it reopens exactly. */

@@ -5,6 +5,7 @@ import { MathText } from '../components/Math';
 import { partLabel } from '../engine/labels';
 import { isCorrect, marking } from '../engine/practice';
 import { ReportProblem } from '../components/ReportProblem';
+import { radio, radioKeys } from '../components/radioKeys';
 
 interface Props {
   questions: Question[];
@@ -13,6 +14,8 @@ interface Props {
   onStart: (tier: Tier) => void;
   /** The same question types again with new numbers. */
   onAgain: () => void;
+  /** Just these questions (by position) again, with new numbers. */
+  onRedo: (which: number[]) => void;
 }
 
 type Result = 'right' | 'wrong';
@@ -22,16 +25,21 @@ interface Progress {
   tries: number;
   results: (Result | null)[];
   revealed: boolean;
+  hint: boolean;
 }
 
-const blank = (q: Question): Progress => ({ typed: q.answers.map(() => ''), tries: 0, results: q.answers.map(() => null), revealed: false });
+const blank = (q: Question): Progress => ({ typed: q.answers.map(() => ''), tries: 0, results: q.answers.map(() => null), revealed: false, hint: false });
+/** A plain number (with or without units): the phone can offer its number keypad. */
+const numeric = (answer: string) => /^\d[\d,]*(\.\d+)?( ?[a-zA-Z°%²³/]+)*$/.test(answer.replace(/^£/, ''));
+/** How a question went, for its dot in the progress bar. */
+const status = (p: Progress) => (p.results.some((r) => r === 'wrong') ? 'wrong' : p.results.every((r) => r === 'right') ? 'right' : p.results.some((r) => r) || p.tries ? 'started' : '');
 
 /**
  * Practice for students: type an answer, have it checked, then see the worked
  * solution. Answers that are not plain numbers are marked by the student
  * against the mark scheme.
  */
-export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
+export function PracticeView({ questions, tier, onStart, onAgain, onRedo }: Props) {
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState<Progress[]>(() => questions.map(blank));
   const [done, setDone] = useState(false);
@@ -54,23 +62,20 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
     return (
       <div className="empty practice-empty">
         <h1>Practise with instant marking</h1>
-        <p>Answer one question at a time. Your answer is checked, then you see the worked solution.</p>
+        <p>Answer one question at a time. Your answer is checked straight away, then you see the worked solution.</p>
         <div className="practice-start">
-          <label>
-            Level{' '}
-            <select value={startTier} onChange={(e) => setStartTier(e.target.value as Tier)}>
-              {TIERS.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="primary" onClick={() => onStart(startTier)}>
+          <div className="quick-tiers" role="radiogroup" aria-label="Level" onKeyDown={radioKeys}>
+            {TIERS.map((t) => (
+              <button key={t.id} type="button" {...radio(startTier === t.id)} onClick={() => setStartTier(t.id)}>
+                <strong>{t.label}</strong>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="primary cta-big" onClick={() => onStart(startTier)}>
             Start practising
           </button>
         </div>
-        <p className="hint">Or choose your own topics on the Build tab, then come back here.</p>
+        <p className="hint">Want particular topics? Choose them in Build, then come back to Practice.</p>
       </div>
     );
   }
@@ -100,17 +105,24 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
 
   if (done) {
     const weak = questions.filter((_, i) => progress[i].results.some((r) => r === 'wrong'));
+    const pct = all.length ? Math.round((100 * right) / all.length) : 0;
     return (
       <div className="practice">
         <div className="practice-summary">
+          <div className="score" role="img" aria-label={`${pct}% right`}>
+            <span className="score-pct">{pct}%</span>
+            <span className="score-bar">
+              <span style={{ width: `${pct}%` }} />
+            </span>
+          </div>
           <h1>
-            You got {right} of {all.length} parts right
+            {pct === 100 ? 'Perfect score!' : pct >= 70 ? 'Great work!' : pct >= 40 ? 'Good effort!' : 'Keep going!'} You got {right} of {all.length} parts right
           </h1>
           {weak.length === 0 ? (
             <p>Every part correct. Try a harder level, or a different topic.</p>
           ) : (
             <>
-              <p>Worth another look:</p>
+              <p>Have another look at:</p>
               <ul>
                 {weak.map((w) => (
                   <li key={w.code}>
@@ -124,7 +136,12 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
             </>
           )}
           <div className="practice-actions">
-            <button type="button" className="primary" onClick={onAgain}>
+            {weak.length > 0 && (
+              <button type="button" className="primary" onClick={() => onRedo(weak.map((w) => questions.indexOf(w)))}>
+                Redo the ones I got wrong
+              </button>
+            )}
+            <button type="button" className={weak.length ? '' : 'primary'} onClick={onAgain}>
               Same questions, new numbers
             </button>
             <button type="button" onClick={() => { setDone(false); setIndex(0); }}>
@@ -157,6 +174,13 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
           </button>
         )}
       </div>
+      <ol className="practice-dots" aria-label="Questions">
+        {progress.map((x, i) => (
+          <li key={i}>
+            <button type="button" className={`${status(x)}${i === index ? ' here' : ''}`} aria-current={i === index ? 'step' : undefined} aria-label={`Question ${i + 1}${status(x) ? `: ${status(x)}` : ''}`} onClick={() => setIndex(i)} />
+          </li>
+        ))}
+      </ol>
       <div className="board-question">
         <QuestionView q={q} number={index + 1} />
       </div>
@@ -168,7 +192,7 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
           check();
         }}
       >
-        <h3>Your answer</h3>
+        <h2 className="practice-answers-h">Your answer</h2>
         {q.answers.map((a, i) => {
           const r = p.results[i];
           return (
@@ -178,7 +202,7 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
                 <>
                   <input
                     type="text"
-                    inputMode="text"
+                    inputMode={numeric(a.text) ? 'decimal' : 'text'}
                     autoComplete="off"
                     aria-label={`Answer${part(i) ? ` to part ${part(i)}` : ''}`}
                     placeholder={a.text.includes(' or ') ? 'Both answers, with a comma between' : 'Type your answer'}
@@ -192,7 +216,7 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
                       ✗ The answer is <MathText text={a.text} />
                     </span>
                   )}
-                  {r === null && p.tries > 0 && <span className="mark again">Not quite. Check your working and try once more.</span>}
+                  {r === null && p.tries > 0 && <span className="mark again">Try again</span>}
                 </>
               ) : !p.revealed ? (
                 <span className="practice-self">Work this part out on paper, then check it against the worked solution.</span>
@@ -201,12 +225,14 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
                   Answer: <MathText text={a.text} />{' '}
                   {r === null ? (
                     <>
-                      <button type="button" onClick={() => selfMark(i, 'right')}>
-                        I got it right
-                      </button>{' '}
-                      <button type="button" onClick={() => selfMark(i, 'wrong')}>
-                        I got it wrong
-                      </button>
+                      <span className="self-mark">
+                        <button type="button" className="self-right" onClick={() => selfMark(i, 'right')}>
+                          ✓ I got it right
+                        </button>
+                        <button type="button" className="self-wrong" onClick={() => selfMark(i, 'wrong')}>
+                          ✗ I got it wrong
+                        </button>
+                      </span>
                     </>
                   ) : (
                     <span className={`mark ${r}`}>{r === 'right' ? '✓ Marked right' : '✗ Marked wrong'}</span>
@@ -216,10 +242,29 @@ export function PracticeView({ questions, tier, onStart, onAgain }: Props) {
             </div>
           );
         })}
+        {typedParts && p.tries > 0 && (
+          <p className={`verdict ${p.results.every((r, i) => kinds[i] === 'self' || r === 'right') ? 'right' : p.results.some((r) => r === 'wrong') ? 'wrong' : 'again'}`} aria-live="polite">
+            {p.results.every((r, i) => kinds[i] === 'self' || r === 'right')
+              ? '✓ Correct!'
+              : p.results.some((r) => r === 'wrong')
+                ? '✗ Not this time. Look at the method below.'
+                : 'Not quite. Check your working and try once more.'}
+          </p>
+        )}
+        {p.hint && !p.revealed && (
+          <p className="practice-hint">
+            <strong>Hint:</strong> <MathText text={q.scheme[Math.max(0, p.results.findIndex((r) => r === null))]?.[0]?.note ?? ''} />
+          </p>
+        )}
         <div className="practice-actions">
           {typedParts && !p.results.every((r, i) => kinds[i] === 'self' || r !== null) && (
             <button type="submit" className="primary">
               Check {q.answers.length > 1 ? 'answers' : 'answer'}
+            </button>
+          )}
+          {!p.revealed && !p.hint && (
+            <button type="button" onClick={() => update({ hint: true })}>
+              Hint
             </button>
           )}
           {!p.revealed && (

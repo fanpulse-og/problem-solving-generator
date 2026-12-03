@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite-node scripts/build-pages.tsx",
+    "build": "vite-node scripts/build-catalog.ts && tsc --noEmit && vite build && vite-node scripts/build-pages.tsx",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "samples": "vite-node scripts/export-samples.ts",
     "crosscheck": "vite-node scripts/export-samples.ts 40 > .samples.jsonl && python3 -I scripts/crosscheck.py .samples.jsonl",
-    "quality": "vite-node scripts/quality-report.ts"
+    "quality": "vite-node scripts/quality-report.ts",
+    "catalog": "vite-node scripts/build-catalog.ts"
   },
   "dependencies": {
     "@fontsource/kalam": "5.3.0",

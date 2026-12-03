@@ -1,5 +1,6 @@
-import type React from 'react';
-import { TEMPLATES, subtopicsByStrand } from '../engine/registry';
+import { useState, type MouseEvent } from 'react';
+import { radio, radioKeys } from '../components/radioKeys';
+import { CATALOG as TEMPLATES, subtopicsByStrand } from '../engine/topics';
 import type { Strand, Tier } from '../engine/types';
 import { tuitionHref } from '../components/Tuition';
 import { MOCKS } from '../engine/mock';
@@ -24,7 +25,7 @@ interface Card {
 }
 
 // In-page links scroll instead of changing the hash, which holds the app's state.
-const jump = (id: string) => (e: React.MouseEvent) => {
+const jump = (id: string) => (e: MouseEvent) => {
   e.preventDefault();
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 };
@@ -41,26 +42,31 @@ function LevelCard({ card, onBuild, onWorksheet, onPractice }: { card: Card } & 
         <span className="count">{typesAt(card)} question types</span>
       </div>
       <p>{card.sub}</p>
-      <p className="chips-hint">Pick a topic for an instant worksheet:</p>
+      <p className="chips-hint">One-click worksheet on a topic:</p>
       <ul className="chips" aria-label={card.strand ? 'Topics' : 'Strands'}>
         {chipsFor(card).map((s) => (
           <li key={s}>
-            {/* A-level chips are topics of the card's strand; the others are whole strands. */}
-            <button type="button" title={`Instant worksheet: ${s}`} onClick={() => (card.strand ? onWorksheet(card.tier, card.strand, s) : onWorksheet(card.tier, s as Strand))}>
+            {/* A-level chips are topics of the card's strand; the others are whole strands, each in its own colour. */}
+            <button
+              type="button"
+              className={card.strand ? undefined : `strand-${s.split(' ')[0].toLowerCase()}`}
+              title={`Worksheet: ${s}`}
+              onClick={() => (card.strand ? onWorksheet(card.tier, card.strand, s) : onWorksheet(card.tier, s as Strand))}
+            >
               {s}
             </button>
           </li>
         ))}
       </ul>
       <div className="level-card-actions">
-        <button type="button" className="primary" onClick={() => onBuild(card.tier, card.strand)}>
-          Build a set
+        <button type="button" className="primary" onClick={() => onPractice(card.tier, card.strand)}>
+          Practise now
         </button>
         <button type="button" onClick={() => onWorksheet(card.tier, card.strand)}>
-          Instant worksheet
+          Print a worksheet
         </button>
-        <button type="button" onClick={() => onPractice(card.tier, card.strand)}>
-          Practise
+        <button type="button" className="link" onClick={() => onBuild(card.tier, card.strand)}>
+          Build your own set →
         </button>
       </div>
     </article>
@@ -91,24 +97,48 @@ const A_LEVEL: { year: string; spec: string; tier: Tier; cards: { strand: Strand
   },
 ];
 
+/** The hero's quick start: pick a level, then practise straight away. */
+const QUICK: { tier: Tier; label: string; grades: string }[] = [
+  { tier: 'KS3', label: 'KS3', grades: 'Years 7–9' },
+  { tier: 'F', label: 'Foundation', grades: 'Grades 1–5' },
+  { tier: 'H', label: 'Higher', grades: 'Grades 4–9' },
+];
+
 export function HomeView({ onBuild, onWorksheet, onPractice, onMock }: Props) {
   const cardProps = { onBuild, onWorksheet, onPractice };
+  const [quick, setQuick] = useState<Tier>('F');
   return (
     <div className="home">
       <section className="hero">
-        <p className="kicker">Edexcel-style problem solving</p>
-        <h1>Fresh maths questions, worked mark schemes</h1>
-        <p className="tagline">Build exam-style problem-solving questions for lessons, homework and revision. Every answer is checked twice.</p>
+        <p className="kicker">Edexcel-style GCSE and KS3 maths</p>
+        <h1>Exam-style maths problems, marked and explained</h1>
+        <p className="tagline">Practise with instant marking, or print a worksheet with full mark schemes in one click. A new set of numbers every time.</p>
+        <div className="quick-start">
+          <div className="quick-tiers" role="radiogroup" aria-label="Level" onKeyDown={radioKeys}>
+            {QUICK.map((x) => (
+              <button key={x.tier} type="button" {...radio(quick === x.tier)} onClick={() => setQuick(x.tier)}>
+                <strong>{x.label}</strong>
+                <small>{x.grades}</small>
+              </button>
+            ))}
+          </div>
+          <div className="hero-actions">
+            <button type="button" className="primary cta-big" onClick={() => onPractice(quick)}>
+              Start practising
+            </button>
+            <button type="button" className="cta-second" onClick={() => onWorksheet(quick)}>
+              Print a worksheet
+            </button>
+          </div>
+          <a className="hero-more" href="#levels" onClick={jump('levels')}>
+            Pick topics, mock papers and A-level <span aria-hidden="true">↓</span>
+          </a>
+        </div>
         <p className="trust">
           <span>Free</span>
           <span>No ads</span>
           <span>No sign-up</span>
         </p>
-        <div className="hero-actions">
-          <a className="cta" href="#levels" onClick={jump('levels')}>
-            Choose your level <span aria-hidden="true">↓</span>
-          </a>
-        </div>
       </section>
 
       <nav id="levels" className="level-tabs" aria-label="Levels">
@@ -203,7 +233,7 @@ export function HomeView({ onBuild, onWorksheet, onPractice, onMock }: Props) {
             <p>Pick topics, difficulty and calculator or non-calculator. Lock the questions you like and regenerate the rest.</p>
           </div>
           <div>
-            <h3>Board</h3>
+            <h3>Present</h3>
             <p>One question at a time, big enough for a projector. Reveal the answer, then the working step by step.</p>
           </div>
           <div>

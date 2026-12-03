@@ -1,6 +1,5 @@
-import { buildQuestion, parseCode, type SetOptions } from './engine/generate';
-import { currentSubtopics, templateById } from './engine/registry';
-import type { Question } from './engine/types';
+import type { SetOptions } from './engine/generate';
+import { currentSubtopics } from './engine/topics';
 
 export type View = 'home' | 'build' | 'bank' | 'board' | 'worksheet' | 'practice';
 
@@ -125,18 +124,6 @@ export function writeHash(s: UrlState): string {
   const query = p.toString().replace(/%2C/g, ',').replace(/%7C/g, '|');
   if (s.view === 'home') return '';
   return `#/${s.view}${query ? `?${query}` : ''}`;
-}
-
-export function questionFromCode(code: string): Question | null {
-  const c = parseCode(code);
-  if (!c) return null;
-  const t = templateById(c.templateId);
-  if (!t) return null;
-  try {
-    return buildQuestion(t, c.level, c.tier, c.calc, c.seed);
-  } catch {
-    return null;
-  }
 }
 
 /** A worksheet title from the chosen topics: one sub-topic or one strand names it. */

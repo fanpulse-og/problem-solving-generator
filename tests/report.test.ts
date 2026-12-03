@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { problemReport } from '../src/components/ReportProblem';
-import { questionFromCode } from '../src/state';
+import { questionFromCode } from '../src/bank';
 
 // Tests run outside a browser: give shareLink() the live site's address.
 (globalThis as unknown as { location: unknown }).location = { origin: 'https://mathsproblemsolving.uk', pathname: '/' };

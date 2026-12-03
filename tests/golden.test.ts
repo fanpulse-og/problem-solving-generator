@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { questionFromCode } from '../src/state';
+import { questionFromCode } from '../src/bank';
 
 /**
  * Questions whose answers were worked out by hand. If a change to a template

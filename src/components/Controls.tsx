@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { radio, radioKeys } from './radioKeys';
 import { eligibleTemplates, type SetOptions } from '../engine/generate';
-import { TEMPLATES, subtopicsByStrand } from '../engine/registry';
-import { LEVELS, STRANDS, TIERS, isALevel, type Level, type Strand, type Tier } from '../engine/types';
+import { TEMPLATES } from '../engine/registry';
+import { subtopicsByStrand, withTier } from '../engine/topics';
+import { LEVELS, STRANDS, TIERS, isALevel, type Level, type Strand } from '../engine/types';
 
 interface Props {
   options: SetOptions;
@@ -46,13 +47,7 @@ export function pickSubtopic(o: SetOptions, s: Strand, st: string, list: string[
 }
 
 /** Switch tier, dropping any ticked sub-topics (and emptied strands) that the new tier doesn't have. */
-export function withTier(o: SetOptions, tier: Tier): SetOptions {
-  const subs = subtopicsByStrand(tier);
-  const strands = o.strands.filter((s) => (subs.get(s) ?? []).length > 0);
-  const offered = strands.flatMap((s) => subs.get(s) ?? []);
-  // A strand whose picked sub-topics all disappear falls back to the whole strand.
-  return { ...o, tier, strands, subtopics: o.subtopics.filter((x) => offered.includes(x)), calc: isALevel(tier) ? 'any' : o.calc };
-}
+export { withTier };
 
 /** What each difficulty means, for someone choosing for the first time. */
 const LEVEL_HINTS: Record<Level, string> = {

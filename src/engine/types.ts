@@ -291,7 +291,7 @@ export interface Question {
 export const isSkill = (t: Pick<Template, 'levels'>) => t.levels.length === 1 && t.levels[0] === 'skill';
 
 /** The levels a template offers at this tier. */
-export function levelsFor(t: Template, tier: Tier): Level[] {
+export function levelsFor(t: Pick<Template, 'levels' | 'levelsByTier'>, tier: Tier): Level[] {
   return t.levelsByTier?.[tier] ?? t.levels;
 }
 

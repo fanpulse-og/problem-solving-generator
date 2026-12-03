@@ -1,6 +1,6 @@
 // Print questions as plain text, to read the wording and mark scheme:
 //   npx vite-node scripts/show.ts <code> [<code> ...]
-import { questionFromCode } from '../src/state';
+import { questionFromCode } from '../src/bank';
 import type { Block } from '../src/engine/types';
 const b = (x: Block): string => (x.kind === 'text' ? x.text : x.kind === 'table' ? `[table ${JSON.stringify([x.table.header, ...x.table.rows])}]` : x.kind === 'diagram' ? `[${x.diagram.type}]` : JSON.stringify(x));
 for (const code of process.argv.slice(2)) {
