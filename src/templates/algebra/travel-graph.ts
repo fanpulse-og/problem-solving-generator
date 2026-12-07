@@ -12,17 +12,17 @@ import { names } from '../../contexts/names';
  * minutes to hours, so every reading here sits on a grid line and the notes
  * spell out the time conversion.
  *
- * Higher uses speed–time graphs instead (A15: gradients and areas): the
- * acceleration and the distance while speeding up; the average speed for the
- * whole journey from the area under the graph; and, with no graph drawn, the
- * top speed from the total time and distance.
+ * Higher stays with distance–time graphs but asks harder things (speed–time
+ * graphs have their own topic, alg-velocity-time): when two people travelling
+ * towards each other pass, with one journey drawn and the other described;
+ * the speed for the last part of a journey from the average speed including
+ * a stop; and, on a curved graph, an average speed from a chord and a speed
+ * at an instant from a tangent (A15: the gradient of a curve as a rate).
  */
 interface V {
   level: 'foundational' | 'core' | 'stretch';
   tier?: Tier;
-  top?: number; // Higher: top speed (m/s)
-  t2?: number; // Higher: seconds at the top speed
-  veh?: string;
+  h?: HV; // Higher only
   name: string;
   other: string;
   mode: number; // 0 cycles, 1 walks
@@ -97,7 +97,7 @@ export default defineTemplate<V>({
   },
 
   validate(v) {
-    if (v.tier === 'H') return v.top! > 0 && v.t1 > 0 && v.t3 > 0 ? [] : ['legs'];
+    if (v.tier === 'H') return v.h ? [] : ['higher values'];
     return v.t1 > 0 && v.t3 > 0 ? [] : ['legs'];
   },
 
@@ -207,128 +207,270 @@ export default defineTemplate<V>({
     return p;
   },
 
-  key: (v) => `${v.tier === 'H' ? `H|${v.top}|${v.t2}|` : ''}${v.mode}|${v.start}|${v.t1}|${v.d}|${v.stay}|${v.t3}|${v.at}|${v.late}|${v.vb}`,
+  key: (v) => `${v.h ? `H|${JSON.stringify(v.h)}|` : ''}${v.mode}|${v.start}|${v.t1}|${v.d}|${v.stay}|${v.t3}|${v.at}|${v.late}|${v.vb}`,
 });
 
-// ---------------------------------------------------------------- Higher: speed–time graphs
+// ---------------------------------------------------------------- Higher: harder distance–time graphs
 
-const VEHICLES = [
-  { veh: 'car', tops: [10, 12, 15, 16, 20] },
-  { veh: 'cyclist', tops: [4, 5, 6, 8] },
-  { veh: 'tram', tops: [8, 10, 12, 15] },
+/** Higher values: a different kind of question at each level. */
+type HV =
+  | { kind: 'meet'; from: string; to: string; d: number; vA: number; vB: number; late: number }
+  | { kind: 'last'; place: string; v1: number; m1: number; stop: number; D: number; S: number; v3: number; m3: number }
+  | { kind: 'curve'; ctx: number; up: boolean; k: number; a1: number; a2: number; a: number };
+
+const PATHS: [string, string][] = [
+  ['the station', 'the lake'],
+  ['the school', 'the sports centre'],
+  ['the library', 'the beach'],
+  ['the park', 'the castle'],
 ];
-const totalT = (v: V) => v.t1 + v.t2! + v.t3;
-/** Distance = area under the speed–time graph (a trapezium). */
-const distance = (v: V) => Q.of((totalT(v) + v.t2!) * v.top!, 2);
+const CYCLE = [10, 12, 15, 16, 18, 20];
+
+/** Two cyclists heading towards each other on a path: every crossing lands on grid lines. */
+const MEETS = (() => {
+  const out: { d: number; vA: number; vB: number; late: number }[] = [];
+  for (let d = 6; d <= 20; d++)
+    for (const vA of CYCLE)
+      for (const vB of CYCLE) {
+        const tA = (60 * d) / vA;
+        const tB = (60 * d) / vB;
+        if (vA === vB || !Number.isInteger(tA) || !Number.isInteger(tB) || tA % 5 || tB % 5 || tA > 110) continue;
+        for (let late = 0; late <= 30 && late + tB <= 110; late += 5) {
+          const tm = (60 * d + vB * late) / (vA + vB);
+          const x = (vA * tm) / 60;
+          if (Number.isInteger(tm) && tm % 5 === 0 && tm > late && tm < tA && tm < late + tB && Number.isInteger(x) && x > 0 && x < d) out.push({ d, vA, vB, late });
+        }
+      }
+  return out;
+})();
+
+const DESTS = ['the airport', 'the coast', 'the city centre'];
+const SPEEDS = [40, 45, 48, 50, 60, 64, 72, 80];
+
+/** A drive with a break: the first part is drawn; the average speed gives the speed for the rest. */
+const LASTS = (() => {
+  const out: { v1: number; m1: number; stop: number; v3: number; m3: number; D: number; S: number }[] = [];
+  for (const v1 of SPEEDS)
+    for (let m1 = 20; m1 <= 60; m1 += 10) {
+      const d1 = (v1 * m1) / 60;
+      if (!Number.isInteger(d1) || d1 < 10) continue;
+      for (const stop of [10, 20, 30])
+        for (const v3 of SPEEDS)
+          for (let m3 = 20; m3 <= 80; m3 += 5) {
+            const d3 = (v3 * m3) / 60;
+            const D = d1 + d3;
+            const T = m1 + stop + m3;
+            if (v3 === v1 || !Number.isInteger(d3) || D > 120 || T > 180 || (60 * D) % T || d1 % (D > 60 ? 10 : 5)) continue;
+            const S = (60 * D) / T;
+            // Neither speed may equal the average, or the answer could be guessed.
+            if (S !== v3 && S !== v1) out.push({ v1, m1, stop, v3, m3, D, S });
+          }
+    }
+  return out;
+})();
+
+const CURVES = [
+  { intro: 'A train pulls away from a station.', who: 'the train', up: true, ks: [1, 2] },
+  { intro: 'A ball rolls down a long slope, starting from rest.', who: 'the ball', up: true, ks: [1] },
+  { intro: 'A car brakes and comes to a stop.', who: 'the car', up: false, ks: [1] },
+  { intro: 'A train slows down and stops at a station.', who: 'the train', up: false, ks: [1, 2] },
+];
+/** Distance (m) after t seconds: speeding up from rest, or slowing to a stop at 10 seconds. */
+const curveAt = (h: { up: boolean; k: number }, t: number) => (h.up ? h.k * t * t : h.k * (20 * t - t * t));
+const tangentSpeed = (h: { up: boolean; k: number; a: number }) => (h.up ? 2 * h.k * h.a : 2 * h.k * (10 - h.a));
+const tolerance = (s: number) => [Math.floor((9 * s) / 10), Math.ceil((11 * s) / 10)];
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 function generateHigher(rng: Rng, level: V['level']): V {
   const [name, other] = names(rng, 2);
-  const V0 = rng.pick(VEHICLES);
-  const top = rng.pick(V0.tops);
-  const t1 = rng.pick([5, 10, 15, 20]);
-  const t2 = rng.step(10, 40, 5);
-  const t3 = rng.pick([5, 10, 15, 20]);
-  const v: V = { level, tier: 'H', name, other, mode: 0, start: 0, t1, d: 0, stay: 0, t3, at: 0, late: 0, vb: 0, top, t2, veh: V0.veh };
-  ensure(t1 !== t3, 'different rates of speeding up and slowing down');
-  if (level === 'foundational') ensure(Q.of(top, t1).terminatesWithin(2), 'a tidy acceleration');
-  if (level === 'core') ensure(distance(v).div(totalT(v)).terminatesWithin(2), 'a tidy average speed');
-  if (level === 'stretch') ensure(distance(v).isInt(), 'a whole number of metres');
-  return v;
+  const start = rng.step(7 * 60, 15 * 60, 10);
+  let h: HV;
+  if (level === 'foundational') {
+    const [from, to] = rng.pick(PATHS);
+    h = { kind: 'meet', from, to, ...rng.pick(MEETS) };
+  } else if (level === 'core') {
+    h = { kind: 'last', place: rng.pick(DESTS), ...rng.pick(LASTS) };
+  } else {
+    const ctx = rng.int(0, CURVES.length - 1);
+    const C = CURVES[ctx];
+    const evens = [0, 2, 4, 6, 8, 10];
+    const a1 = rng.pick(evens.slice(0, -1));
+    const a2 = rng.pick(evens.filter((t) => t > a1));
+    const a = rng.int(2, 8);
+    ensure(a !== a1 && a !== a2, 'the tangent is not at an end of the chord');
+    h = { kind: 'curve', ctx, up: C.up, k: rng.pick(C.ks), a1, a2, a };
+  }
+  return { level, tier: 'H', name, other, mode: 0, start, t1: 0, d: 0, stay: 0, t3: 0, at: 0, late: 0, vb: 0, h };
 }
 
 function renderHigher(v: V) {
-  const T = totalT(v);
-  const xMax = Math.ceil((T + 5) / 10) * 10;
-  const big = v.top! > 12;
-  const graph = diagram({
-    type: 'grid',
-    x: [0, xMax],
-    y: [0, v.top! + (big ? 4 : 2)],
-    xStep: 5,
-    yStep: big ? 2 : 1,
-    xLabelEvery: xMax > 60 ? 20 : 10,
-    yLabelEvery: big ? 4 : 2,
-    xLabel: 'Time (seconds)',
-    yLabel: 'Speed (m/s)',
-    paths: [{ points: [[0, 0], [v.t1, v.top!], [v.t1 + v.t2!, v.top!], [T, 0]], dots: false }],
-  });
-  const intro = [text(`A ${v.veh} starts from rest and travels in a straight line.`), text(`Here is the speed–time graph for the ${v.veh}’s journey.`), graph];
-  if (v.level === 'foundational') {
+  const h = v.h!;
+  if (h.kind === 'meet') {
+    const tA = (60 * h.d) / h.vA;
+    const end = Math.max(tA, h.late + (60 * h.d) / h.vB);
+    const xMax = Math.ceil((end + 5) / 10) * 10;
+    const graph = diagram({
+      type: 'grid',
+      x: [0, xMax],
+      y: [0, h.d + 1],
+      xStep: 5,
+      yStep: 1,
+      xLabelEvery: xMax > 60 ? 20 : 10,
+      yLabelEvery: h.d > 10 ? 2 : 1,
+      xClock: v.start,
+      xLabel: 'Time of day',
+      yLabel: `Distance from ${h.from} (km)`,
+      paths: [{ points: [[0, 0], [tA, h.d]], dots: false }],
+    });
     return {
-      stem: intro,
-      parts: [part('a', 2, text(`Work out the acceleration of the ${v.veh} during the first ${v.t1} seconds.`)), part('b', 2, text(`Work out the distance the ${v.veh} travels in the first ${v.t1} seconds.`))],
+      stem: [
+        text(`${v.name} cycles along a straight path from ${h.from} to ${h.to}, ${h.d} km away.`),
+        text(`The graph shows ${v.name}’s journey.`),
+        graph,
+        text(`${v.other} leaves ${h.to} at ${clock(v.start + h.late)} and cycles along the same path towards ${h.from} at a constant speed of ${h.vB} km/h.`),
+      ],
+      parts: [part('a', 3, text(`At what time do ${v.name} and ${v.other} pass each other?`)), part('b', 1, text(`How far from ${h.from} are they when they pass?`))],
     };
   }
-  if (v.level === 'core') {
-    return { stem: intro, parts: [single(4, text(`Work out the average speed of the ${v.veh} for the whole journey.`), text('Give your answer in metres per second.'))] };
+  if (h.kind === 'last') {
+    const d1 = (h.v1 * h.m1) / 60;
+    const T = h.m1 + h.stop + h.m3;
+    const yStep = h.D > 60 ? 10 : 5;
+    const xMax = Math.ceil((T + 10) / 20) * 20;
+    const graph = diagram({
+      type: 'grid',
+      x: [0, xMax],
+      y: [0, Math.ceil(h.D / yStep) * yStep + yStep],
+      xStep: 10,
+      yStep,
+      xLabelEvery: 20,
+      yLabelEvery: 2 * yStep,
+      xClock: v.start,
+      xLabel: 'Time of day',
+      yLabel: 'Distance from home (km)',
+      paths: [{ points: [[0, 0], [h.m1, d1], [h.m1 + h.stop, d1]], dots: false }],
+    });
+    return {
+      stem: [
+        text(`${v.name} drives from home to ${h.place}.`),
+        text('The travel graph shows the first part of the journey, including a stop for a break.'),
+        graph,
+        text(`${v.name} then drives the rest of the way to ${h.place} at a constant speed.`),
+        text(`${cap(h.place)} is ${h.D} km from ${v.name}’s home.`),
+        text(`${v.name}’s average speed for the whole journey, including the break, is ${h.S} km/h.`),
+      ],
+      parts: [single(4, text(`Work out ${v.name}’s speed for the last part of the journey.`), text('Give your answer in kilometres per hour.'))],
+    };
   }
+  const C = CURVES[h.ctx];
+  const points = Array.from({ length: 41 }, (_, i) => [i / 4, curveAt(h, i / 4)] as [number, number]);
+  const graph = diagram({
+    type: 'grid',
+    x: [0, 10],
+    y: [0, 100 * h.k],
+    xStep: 1,
+    yStep: 4 * h.k,
+    xLabelEvery: 1,
+    yLabelEvery: 20 * h.k,
+    xLabel: 'Time (seconds)',
+    yLabel: 'Distance (metres)',
+    paths: [{ points, dots: false }],
+  });
   return {
-    stem: [
-      text(`A ${v.veh} starts from rest and travels in a straight line.`),
-      text(`It speeds up at a constant rate for ${v.t1} seconds until it reaches a speed of $V$ m/s.`),
-      text(`It then travels at $V$ m/s before slowing down at a constant rate for the last ${v.t3} seconds, until it stops.`),
-      text(`The whole journey takes ${T} seconds and the ${v.veh} travels ${dec(distance(v))} metres.`),
+    stem: [text(C.intro), text(`The graph shows the distance ${C.who} travels in 10 seconds.`), graph],
+    parts: [
+      part('a', 2, text(`Work out the average speed of ${C.who} between ${h.a1} seconds and ${h.a2} seconds.`)),
+      part('b', 3, text(`Estimate the speed of ${C.who} at ${h.a} seconds.`)),
+      part('c', 1, text(`Is ${C.who} speeding up or slowing down?`), text('Give a reason for your answer.')),
     ],
-    parts: [single(4, text('Work out the value of $V$'), text('You must show your working.'))],
   };
 }
 
 function answerHigher(v: V) {
-  if (v.level === 'foundational') return [{ text: `${dec(Q.of(v.top!, v.t1))} m/s²` }, { text: `${dec(Q.of(v.t1 * v.top!, 2))} m` }];
-  if (v.level === 'core') return [{ text: `${dec(distance(v).div(totalT(v)))} m/s` }];
-  return [{ text: `$V = ${v.top}$` }];
+  const h = v.h!;
+  if (h.kind === 'meet') {
+    const tm = (60 * h.d + h.vB * h.late) / (h.vA + h.vB);
+    return [{ text: clock(v.start + tm) }, { text: `${(h.vA * tm) / 60} km` }];
+  }
+  if (h.kind === 'last') return [{ text: `${h.v3} km/h` }];
+  const s = tangentSpeed(h);
+  const [lo, hi] = tolerance(s);
+  return [
+    { text: `${dec(Q.of(curveAt(h, h.a2) - curveAt(h, h.a1), h.a2 - h.a1))} m/s` },
+    { text: `${s} m/s (accept ${lo} to ${hi})` },
+    { text: h.up ? 'Speeding up: the graph gets steeper' : 'Slowing down: the graph gets less steep' },
+  ];
 }
 
 function schemeHigher(v: V) {
-  const T = totalT(v);
-  const top = v.top!;
-  const D = distance(v);
-  if (v.level === 'foundational') {
-    return [
-      [step('M1', `${top} ${DIV} ${v.t1}`, 'Acceleration = gradient of the graph = change in speed ÷ time.'), step('A1', `${dec(Q.of(top, v.t1))} m/s²`, 'The units are metres per second per second.')],
-      [step('M1', `$\\frac{1}{2} \\times ${v.t1} \\times ${top}$`, 'Distance = area under the graph: here a triangle.'), step('A1', `${dec(Q.of(v.t1 * top, 2))} m`, 'Half of base × height.')],
-    ];
-  }
-  if (v.level === 'core') {
+  const h = v.h!;
+  if (h.kind === 'meet') {
+    const tB = (60 * h.d) / h.vB;
+    const tm = (60 * h.d + h.vB * h.late) / (h.vA + h.vB);
     return [
       [
-        step('P1', `$\\frac{1}{2} \\times ${v.t1} \\times ${top} + ${v.t2} \\times ${top} + \\frac{1}{2} \\times ${v.t3} \\times ${top}$`, 'Distance = area under the graph: two triangles and a rectangle (or one trapezium).'),
-        step('P1', `= ${dec(D)} m`, `Or use the trapezium: $\\frac{1}{2}(${T} + ${v.t2}) \\times ${top}$`),
-        step('P1', `${dec(D)} ${DIV} ${T}`, 'Average speed = total distance ÷ total time.'),
-        step('A1', `${dec(D.div(T))} m/s`, 'It must be less than the top speed.'),
+        step('P1', `${v.other} takes ${h.d} ${DIV} ${h.vB} ${TIMES} 60 = ${tB} minutes`, 'Time = distance ÷ speed gives hours; multiply by 60 for minutes.'),
+        step('P1', `${v.other}’s line goes from ${h.d} km at ${clock(v.start + h.late)} down to 0 km at ${clock(v.start + h.late + tB)}`, `${v.other} starts ${h.d} km from ${h.from} and ends there, so the line slopes down.`),
+        step('A1', clock(v.start + tm), 'They pass where the two lines cross: the same place at the same time.'),
+      ],
+      [step('B1', `${(h.vA * tm) / 60} km`, `Read across from the crossing to the distance axis. Check: ${v.name} has cycled for ${tm} minutes at ${h.vA} km/h.`)],
+    ];
+  }
+  if (h.kind === 'last') {
+    const d1 = (h.v1 * h.m1) / 60;
+    const T = h.m1 + h.stop + h.m3;
+    return [
+      [
+        step('P1', `Total time = ${h.D} ${DIV} ${h.S} ${TIMES} 60 = ${T} minutes`, 'The average speed includes the break, so it uses the total time from leaving home to arriving.'),
+        step('P1', `Time left = ${T} − ${h.m1 + h.stop} = ${h.m3} minutes`, `The break ends at ${clock(v.start + h.m1 + h.stop)}: read it from the graph.`),
+        step('P1', `Distance left = ${h.D} − ${d1} = ${h.D - d1} km`, `${v.name} had driven ${d1} km before the break.`),
+        step('A1', `${h.D - d1} ${DIV} ${h.m3} ${TIMES} 60 = ${h.v3} km/h`, `Check: ${h.D} km in ${T} minutes is ${h.S} km/h.`),
       ],
     ];
   }
-  const mid = T - v.t1 - v.t3;
+  const C = CURVES[h.ctx];
+  const s = tangentSpeed(h);
+  const [lo, hi] = tolerance(s);
+  const [y1, y2] = [curveAt(h, h.a1), curveAt(h, h.a2)];
+  const ya = curveAt(h, h.a);
   return [
     [
-      step('P1', `Time at $V$ m/s $= ${T} - ${v.t1} - ${v.t3} = ${mid}$ seconds`, 'Sketch the graph: speed up, steady speed, slow down.'),
-      step('P1', `$\\frac{1}{2}(${T} + ${mid}) \\times V = ${dec(D)}$`, `The distance is the area under the graph: a trapezium with parallel sides ${T} and ${mid}.`),
-      step('P1', `$${(T + mid) / 2}V = ${dec(D)}$`, 'Simplify, then divide.'),
-      step('A1', `$V = ${top}$`, `Check: ½ × ${v.t1} × ${top} + ${mid} × ${top} + ½ × ${v.t3} × ${top} = ${dec(D)}`),
+      step('M1', `(${y2} − ${y1}) ${DIV} (${h.a2} − ${h.a1})`, 'Average speed = distance ÷ time: the gradient of the straight line joining the two points on the curve.'),
+      step('A1', `${dec(Q.of(y2 - y1, h.a2 - h.a1))} m/s`, 'Read the distances where the curve crosses grid lines.'),
     ],
+    [
+      step('M1', `A tangent drawn to the curve at ${h.a} seconds`, 'A straight line that just touches the curve at that point, without cutting across it.'),
+      step('M1', 'Gradient of the tangent = change in distance ÷ change in time', `For example, the tangent goes through (${h.a - 1}, ${ya - s}) and (${h.a + 1}, ${ya + s}).`),
+      step('A1', `${s} m/s`, `Accept ${lo} to ${hi}: a tangent drawn by eye is never exact, which is why this is an estimate.`),
+    ],
+    [step('B1', h.up ? 'Speeding up: the graph gets steeper' : 'Slowing down: the graph gets less steep', h.up ? `The gradient is the speed, and it grows as time goes on.` : `The gradient is the speed: it falls to 0 at 10 seconds, when ${C.who} stops.`)],
   ];
 }
 
 function checkHigher(v: V, answers: { text: string }[]): string[] {
   const p: string[] = [];
-  const T = totalT(v);
-  // Speed read from the graph at time t; distance by the trapezium rule over each second (exact for straight segments).
-  const speedAt = (t: number, top: number) => (t <= v.t1 ? Q.of(top * t, v.t1) : t <= v.t1 + v.t2! ? Q.of(top) : Q.of(top * (T - t), v.t3));
-  const dist = (top: number, upTo = T) => {
-    let s = Q.of(0);
-    for (let t = 0; t < upTo; t++) s = s.add(speedAt(t, top).add(speedAt(t + 1, top)).div(2));
-    return s;
-  };
-  if (v.level === 'foundational') {
-    if (answers[0].text !== `${dec(speedAt(1, v.top!))} m/s²`) p.push('acceleration');
-    if (answers[1].text !== `${dec(dist(v.top!, v.t1))} m`) p.push('distance');
-  } else if (v.level === 'core') {
-    if (answers[0].text !== `${dec(dist(v.top!).div(T))} m/s`) p.push('average speed');
-  } else {
-    const D = distance(v);
-    const hits = Array.from({ length: 60 }, (_, i) => i + 1).filter((top) => dist(top).eq(D));
-    if (hits.length !== 1 || answers[0].text !== `$V = ${hits[0]}$`) p.push('top speed');
+  const h = v.h!;
+  const num = (s: string) => parseFloat(s);
+  if (h.kind === 'meet') {
+    // Step through the minutes until the two positions agree.
+    const tA = (60 * h.d) / h.vA;
+    let hit = -1;
+    for (let t = h.late; t <= tA; t++) if (Q.of(h.vA * t, 60).eq(Q.of(h.d).sub(Q.of(h.vB * (t - h.late), 60)))) hit = t;
+    if (hit < 0 || answers[0].text !== clock(v.start + hit)) p.push('meeting time');
+    else if (num(answers[1].text) !== (h.d * hit) / tA) p.push('meeting place');
+    return p;
   }
+  if (h.kind === 'last') {
+    // Try every whole-number speed for the last part and keep the ones that give the stated average.
+    const d1 = (h.v1 * h.m1) / 60;
+    const hits = Array.from({ length: 200 }, (_, i) => i + 1).filter((sp) => Q.of(60 * h.D).div(Q.of(h.m1 + h.stop).add(Q.of(60 * (h.D - d1), sp))).eq(Q.of(h.S)));
+    if (hits.length !== 1 || num(answers[0].text) !== hits[0]) p.push('last speed');
+    return p;
+  }
+  // Read the plotted curve: a chord, then a tiny symmetric chord for the tangent (exact for a parabola).
+  const at = (t: number) => curveAt(h, t);
+  if (Math.abs(num(answers[0].text) - (at(h.a2) - at(h.a1)) / (h.a2 - h.a1)) > 1e-9) p.push('chord');
+  if (Math.abs(num(answers[1].text) - (at(h.a + 0.25) - at(h.a - 0.25)) / 0.5) > 1e-9) p.push('tangent');
+  if (answers[2].text.startsWith('Speeding') !== at(10) - at(9.75) > at(0.25) - at(0)) p.push('speeding up');
   return p;
 }

@@ -364,16 +364,25 @@ def alg_straight_line(v, ans, level):
 
 
 def alg_travel_graph(v, ans, level):
+    h = v.get("h")
     if v.get("tier") == "H":
-        top, t1, t2, t3 = v["top"], v["t1"], v["t2"], v["t3"]
-        T = t1 + t2 + t3
-        D = F(top * t1, 2) + top * t2 + F(top * t3, 2)  # two triangles and a rectangle
-        if level == "foundational":
-            return nums(ans[0])[0] == F(top, t1) and nums(ans[1])[0] == F(top * t1, 2), "accel/distance"
-        if level == "core":
-            return nums(ans[0])[0] == D / T, f"average {D / T}"
-        Vs = D / (F(t1, 2) + t2 + F(t3, 2))
-        return nums(ans[0])[0] == Vs, f"V = {Vs}"
+        if h["kind"] == "meet":
+            # Solve vA t + vB (t - late) = 60 d for t in minutes.
+            tm = F(60 * h["d"] + h["vB"] * h["late"], h["vA"] + h["vB"])
+            x = h["vA"] * tm / 60
+            return tm.denominator == 1 and ans[0] == clk(v["start"] + int(tm)) and nums(ans[1]) == [x], f"meet {tm}, {x}"
+        if h["kind"] == "last":
+            d1 = F(h["v1"] * h["m1"], 60)
+            hours_left = F(h["D"], h["S"]) - F(h["m1"] + h["stop"], 60)
+            want = (h["D"] - d1) / hours_left
+            return nums(ans[0]) == [want], f"last part {want}"
+        k, up = h["k"], h["up"]
+        dist = (lambda t: k * t * t) if up else (lambda t: k * (20 * t - t * t))
+        chord = F(dist(h["a2"]) - dist(h["a1"]), h["a2"] - h["a1"])
+        s = F(dist(h["a"] + 1) - dist(h["a"] - 1), 2)  # symmetric chord: exact for a parabola
+        lo, hi = math.floor(s * F(9, 10)), math.ceil(s * F(11, 10))
+        ok = nums(ans[0]) == [chord] and nums(ans[1]) == [s, lo, hi] and ans[2].startswith("Speeding" if up else "Slowing")
+        return ok, f"{chord}, {s} ({lo}-{hi})"
     d = F(v["d"]).limit_denominator(2)
     v1 = d / v["t1"] * 60
     v3 = d / v["t3"] * 60
