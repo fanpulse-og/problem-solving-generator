@@ -1,249 +1,159 @@
-import { useState, type MouseEvent } from 'react';
-import { radio, radioKeys } from '../components/radioKeys';
-import { CATALOG as TEMPLATES, subtopicsByStrand } from '../engine/topics';
-import type { Strand, Tier } from '../engine/types';
+import { CATALOG, subtopicsByStrand } from '../engine/topics';
+import { levelsFor, type Strand, type Tier } from '../engine/types';
+import { percent, tallyOf, type Progress } from '../progress';
 import { tuitionHref } from '../components/Tuition';
-import { MOCKS } from '../engine/mock';
+import { Icon, type IconName } from '../components/Icon';
+import { LevelTabs, levelName } from '../components/LevelTabs';
+import { strandClass } from '../components/strand';
+
+type Place = 'topics' | 'papers' | 'build' | 'bank' | 'board' | 'worksheet';
 
 interface Props {
-  /** Open the builder at this tier, optionally narrowed to one strand. */
-  onBuild: (tier: Tier, strand?: Strand) => void;
-  /** Generate a default set at this tier and open it as a printable worksheet, optionally on one topic of a strand. */
-  onWorksheet: (tier: Tier, strand?: Strand, subtopic?: string) => void;
-  /** Generate a default set and open it in practice mode, where answers are checked. */
-  onPractice: (tier: Tier, strand?: Strand) => void;
-  /** Build a full mock paper and open it as a worksheet. */
-  onMock: (id: string) => void;
-}
-
-interface Card {
   tier: Tier;
-  title: string;
-  sub: string;
-  /** A-level cards are one strand of a year group. */
-  strand?: Strand;
+  progress: Progress;
+  onLevel: (tier: Tier) => void;
+  /** A mixed set at the chosen level, in practice mode. */
+  onQuickPractice: () => void;
+  onGo: (place: Place) => void;
+  onPractiseTopic: (strand: Strand, subtopic: string) => void;
+  onClearProgress: () => void;
 }
 
-// In-page links scroll instead of changing the hash, which holds the app's state.
-const jump = (id: string) => (e: MouseEvent) => {
-  e.preventDefault();
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+const PROBLEM = (t: (typeof CATALOG)[number], tier: Tier) => t.tiers.includes(tier) && levelsFor(t, tier).some((l) => l !== 'skill');
+
+/** Topics at this level with a score below 70%, weakest first (at least two parts tried). */
+function toWorkOn(progress: Progress, tier: Tier) {
+  const out: { strand: Strand; sub: string; pct: number }[] = [];
+  for (const [strand, subs] of subtopicsByStrand(tier)) {
+    for (const sub of subs) {
+      const ids = CATALOG.filter((t) => t.strand === strand && t.subtopic === sub && PROBLEM(t, tier)).map((t) => t.id);
+      const tally = tallyOf(progress, ids);
+      if (tally && tally.total >= 2 && percent(tally) < 70) out.push({ strand: strand as Strand, sub, pct: percent(tally) });
+    }
+  }
+  return out.sort((a, b) => a.pct - b.pct).slice(0, 4);
+}
+
+const when = (iso: string) => {
+  const d = new Date(iso);
+  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? `${days} days ago` : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 };
 
-const typesAt = ({ tier, strand }: Card) => TEMPLATES.filter((t) => t.tiers.includes(tier) && (!strand || t.strand === strand)).length;
-/** Chips: the strands of a key stage, or the topics of one A-level strand. */
-const chipsFor = ({ tier, strand }: Card) => (strand ? (subtopicsByStrand(tier).get(strand) ?? []) : [...subtopicsByStrand(tier).keys()]);
-
-function LevelCard({ card, onBuild, onWorksheet, onPractice }: { card: Card } & Omit<Props, 'onMock'>) {
+function Tile({ icon, title, text, action, onClick, tone }: { icon: IconName; title: string; text: string; action: string; onClick: () => void; tone: string }) {
   return (
-    <article className="level-card">
-      <div className="level-card-head">
-        <h3>{card.title}</h3>
-        <span className="count">{typesAt(card)} question types</span>
-      </div>
-      <p>{card.sub}</p>
-      <p className="chips-hint">One-click worksheet on a topic:</p>
-      <ul className="chips" aria-label={card.strand ? 'Topics' : 'Strands'}>
-        {chipsFor(card).map((s) => (
-          <li key={s}>
-            {/* A-level chips are topics of the card's strand; the others are whole strands, each in its own colour. */}
-            <button
-              type="button"
-              className={card.strand ? undefined : `strand-${s.split(' ')[0].toLowerCase()}`}
-              title={`Worksheet: ${s}`}
-              onClick={() => (card.strand ? onWorksheet(card.tier, card.strand, s) : onWorksheet(card.tier, s as Strand))}
-            >
-              {s}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="level-card-actions">
-        <button type="button" className="primary" onClick={() => onPractice(card.tier, card.strand)}>
-          Practise now
-        </button>
-        <button type="button" onClick={() => onWorksheet(card.tier, card.strand)}>
-          Print a worksheet
-        </button>
-        <button type="button" className="link" onClick={() => onBuild(card.tier, card.strand)}>
-          Build your own set →
-        </button>
-      </div>
-    </article>
+    <button type="button" className={`tile ${tone}`} onClick={onClick}>
+      <span className="tile-icon">
+        <Icon name={icon} size={26} />
+      </span>
+      <span className="tile-title">{title}</span>
+      <span className="tile-text">{text}</span>
+      <span className="tile-go">
+        {action} <Icon name="arrow" size={16} />
+      </span>
+    </button>
   );
 }
 
-/** Year groups of the A-level section. A card with no question types yet shows "Coming soon". */
-const A_LEVEL: { year: string; spec: string; tier: Tier; cards: { strand: Strand; title: string; sub: string }[] }[] = [
-  {
-    year: 'Year 12',
-    spec: 'First-year content, in the style of Edexcel AS papers (8MA0).',
-    tier: 'Y12',
-    cards: [
-      { strand: 'Pure', title: 'Y12 Pure', sub: 'Algebra, coordinate geometry, trigonometry, calculus, logarithms, vectors and proof.' },
-      { strand: 'Mechanics', title: 'Y12 Mechanics', sub: 'Kinematics, forces and Newton’s laws, connected particles.' },
-      { strand: 'Statistics', title: 'Y12 Statistics', sub: 'Sampling, data, probability, the binomial distribution and hypothesis tests.' },
-    ],
-  },
-  {
-    year: 'Year 13',
-    spec: 'Second-year content, in the style of Edexcel A-level papers (9MA0).',
-    tier: 'Y13',
-    cards: [
-      { strand: 'Pure', title: 'Y13 Pure', sub: 'Functions, series, further calculus, differential equations and numerical methods.' },
-      { strand: 'Mechanics', title: 'Y13 Mechanics', sub: 'Moments, friction, projectiles and forces in two dimensions.' },
-      { strand: 'Statistics', title: 'Y13 Statistics', sub: 'Regression, conditional probability and the normal distribution.' },
-    ],
-  },
-];
-
-/** The hero's quick start: pick a level, then practise straight away. */
-const QUICK: { tier: Tier; label: string; grades: string }[] = [
-  { tier: 'KS3', label: 'KS3', grades: 'Years 7–9' },
-  { tier: 'F', label: 'Foundation', grades: 'Grades 1–5' },
-  { tier: 'H', label: 'Higher', grades: 'Grades 4–9' },
-];
-
-export function HomeView({ onBuild, onWorksheet, onPractice, onMock }: Props) {
-  const cardProps = { onBuild, onWorksheet, onPractice };
-  const [quick, setQuick] = useState<Tier>('F');
+export function HomeView({ tier, progress, onLevel, onQuickPractice, onGo, onPractiseTopic, onClearProgress }: Props) {
+  const topics = [...subtopicsByStrand(tier).values()].reduce((n, s) => n + s.length, 0);
+  const weak = toWorkOn(progress, tier);
+  const recent = progress.sessions.slice(0, 4);
+  const types = CATALOG.filter((t) => PROBLEM(t, tier)).length;
   return (
     <div className="home">
       <section className="hero">
-        <p className="kicker">Edexcel-style GCSE and KS3 maths</p>
-        <h1>Exam-style maths problems, marked and explained</h1>
-        <p className="tagline">Practise with instant marking, or print a worksheet with full mark schemes in one click. A new set of numbers every time.</p>
-        <div className="quick-start">
-          <div className="quick-tiers" role="radiogroup" aria-label="Level" onKeyDown={radioKeys}>
-            {QUICK.map((x) => (
-              <button key={x.tier} type="button" {...radio(quick === x.tier)} onClick={() => setQuick(x.tier)}>
-                <strong>{x.label}</strong>
-                <small>{x.grades}</small>
-              </button>
-            ))}
-          </div>
-          <div className="hero-actions">
-            <button type="button" className="primary cta-big" onClick={() => onPractice(quick)}>
-              Start practising
+        <p className="kicker">Free · No sign-up · Edexcel-style</p>
+        <h1>Exam-style maths practice, marked as you go</h1>
+        <p className="tagline">Questions like the real exam, a new set of numbers every time, and a worked solution for every answer.</p>
+        <p className="level-prompt">I’m studying:</p>
+        <LevelTabs tier={tier} onLevel={onLevel} big />
+      </section>
+
+      <section className="tiles" aria-label="What do you want to do?">
+        <Tile icon="practise" tone="tone-blue" title="Quick practice" text={`A mixed set of ${levelName(tier)} questions. Type your answers and see straight away if you’re right.`} action="Start now" onClick={onQuickPractice} />
+        <Tile icon="topics" tone="tone-green" title="Revise a topic" text={`${topics} topics and ${types} question types. See your score on each one.`} action="Choose a topic" onClick={() => onGo('topics')} />
+        <Tile icon="papers" tone="tone-purple" title="Practice papers" text="Full papers in the exam format. Sit one online with a timer, or print it with the mark scheme." action="See the papers" onClick={() => onGo('papers')} />
+      </section>
+
+      <section className="progress-panel" aria-labelledby="progress-h">
+        <div className="progress-head">
+          <h2 id="progress-h">
+            <Icon name="chart" size={22} /> Your progress
+          </h2>
+          {recent.length > 0 && (
+            <button
+              type="button"
+              className="link small"
+              onClick={() => {
+                if (window.confirm('Clear all your scores on this device? This cannot be undone.')) onClearProgress();
+              }}
+            >
+              Clear my scores
             </button>
-            <button type="button" className="cta-second" onClick={() => onWorksheet(quick)}>
-              Print a worksheet
-            </button>
-          </div>
-          <a className="hero-more" href="#levels" onClick={jump('levels')}>
-            Pick topics, mock papers and A-level <span aria-hidden="true">↓</span>
-          </a>
+          )}
         </div>
-        <p className="trust">
-          <span>Free</span>
-          <span>No ads</span>
-          <span>No sign-up</span>
-        </p>
-      </section>
-
-      <nav id="levels" className="level-tabs" aria-label="Levels">
-        <a href="#ks3" onClick={jump('ks3')}>
-          KS3 <small>Years 7–9</small>
-        </a>
-        <a href="#gcse" onClick={jump('gcse')}>
-          GCSE <small>Years 10–11</small>
-        </a>
-        <a href="#alevel" onClick={jump('alevel')}>
-          A-level <small>Years 12–13</small>
-        </a>
-      </nav>
-
-      <section id="ks3" className="level ks3" aria-labelledby="ks3-h">
-        <header>
-          <span className="level-tag">Years 7–9</span>
-          <h2 id="ks3-h">Key Stage 3</h2>
-          <p>Problem solving from the KS3 programme of study, pitched to build towards GCSE.</p>
-        </header>
-        <div className="level-grid one">
-          <LevelCard card={{ tier: 'KS3', title: 'KS3 Mathematics', sub: 'Practice, Apply and Extend questions for Years 7, 8 and 9.' }} {...cardProps} />
-        </div>
-      </section>
-
-      <section id="gcse" className="level gcse" aria-labelledby="gcse-h">
-        <header>
-          <span className="level-tag">Years 10–11 · Edexcel 1MA1</span>
-          <h2 id="gcse-h">GCSE</h2>
-          <p>Questions in the style of Edexcel GCSE (9–1) papers, following the Foundation and Higher specification.</p>
-        </header>
-        <div className="level-grid">
-          <LevelCard card={{ tier: 'F', title: 'GCSE Foundation', sub: 'Grades 1–5. Multi-step problems, reasoning and real-world contexts.' }} {...cardProps} />
-          <LevelCard card={{ tier: 'H', title: 'GCSE Higher', sub: 'Grades 4–9. Everything in Foundation plus the Higher-only content.' }} {...cardProps} />
-        </div>
-      </section>
-
-      <section id="alevel" className="level alevel" aria-labelledby="alevel-h">
-        <header>
-          <span className="level-tag">Years 12–13 · Edexcel</span>
-          <h2 id="alevel-h">A-level</h2>
-          <p>Questions in the style of Edexcel AS and A-level papers. A calculator is allowed on every paper.</p>
-        </header>
-        {A_LEVEL.map((y) => (
-          <div key={y.tier} className="year-group">
-            <h3>{y.year}</h3>
-            <p className="year-spec">{y.spec}</p>
-            <div className="level-grid three">
-              {y.cards.map((c) => {
-                const card: Card = { tier: y.tier, strand: c.strand, title: c.title, sub: c.sub };
-                return typesAt(card) > 0 ? (
-                  <LevelCard key={c.title} card={card} {...cardProps} />
-                ) : (
-                  <article key={c.title} className="level-card soon-card" aria-disabled="true">
-                    <div className="level-card-head">
-                      <h3>{c.title}</h3>
-                      <span className="count">Coming soon</span>
-                    </div>
-                    <p>{c.sub}</p>
-                  </article>
-                );
-              })}
+        {recent.length === 0 ? (
+          <p className="progress-empty">Practise any set and your scores show up here, with the topics to work on next. They’re saved on this device only: no account needed.</p>
+        ) : (
+          <div className="progress-grid">
+            <div>
+              <h3>Recent practice</h3>
+              <ul className="recent">
+                {recent.map((s) => {
+                  const pct = s.total ? Math.round((100 * s.right) / s.total) : 0;
+                  return (
+                    <li key={s.at}>
+                      <span className="recent-title">{s.title}</span>
+                      <span className="recent-when">{when(s.at)}</span>
+                      <span className={`pill ${pct >= 80 ? 'good' : pct >= 50 ? 'ok' : 'low'}`}>{pct}%</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div>
+              <h3>
+                <Icon name="target" size={18} /> Topics to work on
+              </h3>
+              {weak.length === 0 ? (
+                <p className="progress-empty">Nothing below 70% at {levelName(tier)} yet. Keep it up!</p>
+              ) : (
+                <ul className="weak">
+                  {weak.map((w) => (
+                    <li key={w.sub} className={strandClass(w.strand)}>
+                      <span>
+                        <strong>{w.sub}</strong> <span className="pill low">{w.pct}%</span>
+                      </span>
+                      <button type="button" onClick={() => onPractiseTopic(w.strand, w.sub)}>
+                        Practise
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
-        ))}
+        )}
       </section>
 
-      <section className="level mocks" aria-labelledby="mock-h">
-        <header>
-          <span className="level-tag">Full papers</span>
-          <h2 id="mock-h">Mock papers</h2>
-          <p>A full-length paper in one click: the right number of marks and the specification’s balance of topics, easier questions first, with a mark scheme. Every click makes a new paper.</p>
-        </header>
-        <div className="mock-grid">
-          {MOCKS.map((m) => (
-            <button key={m.id} type="button" onClick={() => onMock(m.id)}>
-              <strong>{m.label}</strong>
-              <span>
-                {m.marks} marks · {m.minutes >= 60 ? `${Math.floor(m.minutes / 60)} h ` : ''}
-                {m.minutes % 60 ? `${m.minutes % 60} min` : ''}
-              </span>
-            </button>
-          ))}
+      <section className="teachers" aria-labelledby="teachers-h">
+        <div>
+          <h2 id="teachers-h">
+            <Icon name="teachers" size={22} /> For teachers
+          </h2>
+          <p>Build a set on any topics, present it on the board one question at a time, or print A4 worksheets with full mark schemes. Every set has a link you can share with a class.</p>
         </div>
-      </section>
-
-      <section className="how" aria-labelledby="how-h">
-        <h2 id="how-h">Four ways to use it</h2>
-        <div className="how-grid">
-          <div>
-            <h3>Build</h3>
-            <p>Pick topics, difficulty and calculator or non-calculator. Lock the questions you like and regenerate the rest.</p>
-          </div>
-          <div>
-            <h3>Present</h3>
-            <p>One question at a time, big enough for a projector. Reveal the answer, then the working step by step.</p>
-          </div>
-          <div>
-            <h3>Worksheet</h3>
-            <p>A printable A4 sheet with an answer sheet of full mark schemes. Make versions A and B with different numbers.</p>
-          </div>
-          <div>
-            <h3>Practise</h3>
-            <p>For students: type an answer, have it checked, then see the worked solution step by step.</p>
-          </div>
+        <div className="teacher-links">
+          <button type="button" onClick={() => onGo('build')}>
+            Build a set
+          </button>
+          <button type="button" onClick={() => onGo('bank')}>
+            Question bank
+          </button>
+          <button type="button" onClick={() => onGo('papers')}>
+            Set a paper
+          </button>
         </div>
       </section>
 

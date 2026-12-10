@@ -2,7 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { SetOptions } from './engine/generate';
 import { LEVELS, type Question } from './engine/types';
 import { HomeView } from './views/HomeView';
-import { MOCKS } from './engine/mock';
+import { paperLevel, paperSeed, paperTitle, type MockSpec } from './engine/mock';
+import { Icon, type IconName } from './components/Icon';
+import { LEVEL_CHOICES, levelName } from './components/LevelTabs';
+import { clearProgress, loadLevel, loadProgress, recordQuestion, recordSession, storeLevel } from './progress';
 import { TuitionButton } from './components/Tuition';
 import type { Clear } from './components/ClearSet';
 import { withTier } from './engine/topics';
@@ -21,6 +24,11 @@ const BoardView = lazy(() => import('./views/BoardView').then((m) => ({ default:
 const WorksheetView = lazy(() => import('./views/WorksheetView').then((m) => ({ default: m.WorksheetView })));
 const BankView = lazy(() => import('./views/BankView').then((m) => ({ default: m.BankView })));
 const PracticeView = lazy(() => import('./views/PracticeView').then((m) => ({ default: m.PracticeView })));
+const TopicsView = lazy(() => import('./views/TopicsView').then((m) => ({ default: m.TopicsView })));
+const PapersView = lazy(() => import('./views/PapersView').then((m) => ({ default: m.PapersView })));
+
+/** Views that work on the current set: the teacher's tools. */
+const SET_VIEWS: View[] = ['build', 'bank', 'board', 'worksheet'];
 
 /** The mark: a square-root sign drawn as a tick. */
 const Logo = () => (
@@ -40,7 +48,14 @@ const fromCodes = (b: Bank, codes: string[]) => codes.map(b.questionFromCode).fi
 export default function App() {
   const [initial] = useState(readHash);
   const [view, setView] = useState<View>(initial.view);
-  const [options, setOptions] = useState<SetOptions>(initial.options);
+  // The student's level is remembered on this device; a link that names a tier wins.
+  const [options, setOptions] = useState<SetOptions>(() => {
+    const stored = loadLevel();
+    return stored && !/[?&]tier=/.test(location.hash) ? withTier(initial.options, stored) : initial.options;
+  });
+  const [progress, setProgress] = useState(loadProgress);
+  useEffect(() => storeLevel(options.tier), [options.tier]);
+  const setLevel = (tier: Tier) => setOptions((o) => withTier(o, tier));
   // Filled from the link's codes once the generators have loaded.
   const [questions, setQuestions] = useState<Question[]>([]);
   const [index, setIndex] = useState(Math.min(initial.index, Math.max(0, initial.codes.length - 1)));
@@ -263,13 +278,50 @@ export default function App() {
     remove: (id: string) => persist(saved.filter((s) => s.id !== id)),
   };
 
-  // [view, label, shorter label for phones]
-  const tabs: [View, string, string?][] = [
-    ['build', 'Build'],
-    ['bank', 'Question bank', 'Bank'],
+  const go = (v: View) => {
+    setView(v);
+    window.scrollTo(0, 0);
+  };
+  /** Make a set from these settings and open it in a view. */
+  const startSet = (o: SetOptions, v: View) => {
+    setOptions(o);
+    setLocked(new Set());
+    generateWith(o, []);
+    go(v);
+  };
+  const openPaper = (spec: MockSpec, set: number | null, mode: 'online' | 'print') => {
+    const name = paperTitle(paperLevel(spec.tier), spec, set);
+    setOptions((o) => withTier(o, spec.tier));
+    setLocked(new Set());
+    withBank((b) => {
+      setQuestions(b.buildMock(b.TEMPLATES, spec, set ? paperSeed(set) : freshSeed()));
+      setIndex(0);
+    });
+    setExample(null);
+    autoTitle.current = name;
+    setTitle(name);
+    setSheet({ ...DEFAULT_SHEET, time: spec.minutes });
+    go(mode === 'print' ? 'worksheet' : 'practice');
+  };
+  // What a practice set is called on screen and in the scores.
+  const practiceTitle = title === DEFAULT_TITLE ? `${levelName(options.tier)}: mixed practice` : title.includes(' · ') ? title : `${title} · ${levelName(options.tier)}`;
+
+  // [view, label, icon]: the main places. Teachers opens the set tools.
+  const tabs: [View, string, IconName][] = [
+    ['home', 'Home', 'home'],
+    ['practice', 'Practise', 'practise'],
+    ['topics', 'Topics', 'topics'],
+    ['papers', 'Papers', 'papers'],
+    ['build', 'Teachers', 'teachers'],
+  ];
+  const isOn = (id: View) => (id === 'build' ? SET_VIEWS.includes(view) : view === id);
+  // [view, label]: the set tools, shown while using one of them.
+  const tools: [View, string][] = [
+    ['build', 'Build a set'],
+    ['bank', 'Question bank'],
     ['board', 'Present'],
     ['worksheet', 'Worksheet'],
-    ['practice', 'Practice'],
+    ['practice', 'Practise it'],
   ];
 
   return (
@@ -283,78 +335,72 @@ export default function App() {
           href="#"
           onClick={(e) => {
             e.preventDefault();
-            setView('home');
-            window.scrollTo(0, 0);
+            go('home');
           }}
         >
           <Logo />
-          <span>Maths Problem Solving</span>
+          <span className="brand-name">Maths Problem Solving</span>
         </a>
+        <nav aria-label="Main" className="tabs">
+          {tabs.map(([id, label, icon]) => (
+            <button key={id} type="button" className={isOn(id) ? 'tab on' : 'tab'} aria-current={isOn(id) ? 'page' : undefined} onClick={() => go(id)}>
+              <Icon name={icon} size={20} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
         <div className="topbar-right">
-          <nav aria-label="Views" className="tabs">
-            {tabs.map(([id, label, short]) => (
-              <button key={id} type="button" className={view === id ? 'tab on' : 'tab'} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>
-                {short ? (
-                  <>
-                    <span className="wide-only">{label}</span>
-                    <span className="narrow-only">{short}</span>
-                  </>
-                ) : (
-                  label
-                )}
-              </button>
-            ))}
-          </nav>
+          <label className="level-select">
+            <span className="sr-only">Your level</span>
+            <select value={options.tier} onChange={(e) => setLevel(e.target.value as Tier)}>
+              {LEVEL_CHOICES.map((c) => (
+                <option key={c.tier} value={c.tier}>
+                  {levelName(c.tier)}
+                </option>
+              ))}
+            </select>
+          </label>
           <TuitionButton />
           <a className="coffee" href="https://buymeacoffee.com/zainhusayn" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee">
             <span aria-hidden="true">☕</span> <span className="wide-only">Buy me a coffee</span>
           </a>
         </div>
       </header>
+      {SET_VIEWS.includes(view) && (
+        <nav aria-label="Set tools" className="subnav no-print">
+          {tools.map(([id, label]) => (
+            <button key={id} type="button" className={view === id ? 'subtab on' : 'subtab'} aria-current={view === id ? 'page' : undefined} onClick={() => go(id)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
       <main id="main">
         {view === 'home' && (
           <HomeView
-            onBuild={(tier: Tier, strand?: Strand) => {
-              setOptions((o) => forCard(o, tier, strand));
-              setView('build');
-              window.scrollTo(0, 0);
-            }}
-            onWorksheet={(tier: Tier, strand?: Strand, subtopic?: string) => {
-              const o = forCard(options, tier, strand, subtopic);
-              setOptions(o);
-              setLocked(new Set());
-              generateWith(o, []);
-              setView('worksheet');
-              window.scrollTo(0, 0);
-            }}
-            onPractice={(tier: Tier, strand?: Strand) => {
-              const o = forCard(options, tier, strand);
-              setOptions(o);
-              setLocked(new Set());
-              generateWith(o, []);
-              setView('practice');
-              window.scrollTo(0, 0);
-            }}
-            onMock={(id: string) => {
-              const spec = MOCKS.find((m) => m.id === id);
-              if (!spec) return;
-              setOptions((o) => withTier(o, spec.tier));
-              setLocked(new Set());
-              withBank((b) => setQuestions(b.buildMock(b.TEMPLATES, spec)));
-              setIndex(0);
-              setExample(null);
-              autoTitle.current = spec.label;
-              setTitle(spec.label);
-              setSheet({ ...DEFAULT_SHEET, time: spec.minutes });
-              setView('worksheet');
-              window.scrollTo(0, 0);
-            }}
+            tier={options.tier}
+            progress={progress}
+            onLevel={setLevel}
+            onQuickPractice={() => startSet(withTier({ ...options, strands: [], subtopics: [] }, options.tier), 'practice')}
+            onGo={go}
+            onPractiseTopic={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'practice')}
+            onClearProgress={() => setProgress(clearProgress())}
           />
         )}
-        {view !== 'home' && !bank ? (
+        {view !== 'home' && view !== 'topics' && view !== 'papers' && !bank ? (
           <p className="loading">Loading…</p>
         ) : (
         <Suspense fallback={<p className="loading">Loading…</p>}>
+        {view === 'topics' && (
+          <TopicsView
+            tier={options.tier}
+            progress={progress}
+            onLevel={setLevel}
+            onPractise={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'practice')}
+            onWorksheet={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'worksheet')}
+          />
+        )}
+        {view === 'papers' && <PapersView tier={options.tier} progress={progress} onLevel={setLevel} onOpen={openPaper} />}
         {view === 'build' && (
           <BuilderView
             options={options}
@@ -404,6 +450,11 @@ export default function App() {
           <PracticeView
             questions={questions}
             tier={options.tier}
+            minutes={sheet.time}
+            title={practiceTitle}
+            onRecord={(q, right, total) => setProgress((p) => recordQuestion(p, q.template.id, right, total))}
+            onSession={(right, total) => setProgress((p) => recordSession(p, { title: practiceTitle, tier: options.tier, right, total }))}
+            onGo={go}
             onStart={(tier) => {
               const o = withTier(options, tier);
               setOptions(o);

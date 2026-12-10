@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isCorrect, marking, readNumbers } from '../src/engine/practice';
-import { buildMock, MOCKS } from '../src/engine/mock';
+import { buildMock, PAPER_LEVELS, PAPER_SETS, paperSeed } from '../src/engine/mock';
 import { buildQuestion, generateSet, totalMarks } from '../src/engine/generate';
 import { TEMPLATES } from '../src/engine/registry';
 import { DEFAULT_OPTIONS } from '../src/state';
@@ -60,21 +60,39 @@ describe('practice marking', () => {
   });
 });
 
-describe('mock papers', () => {
-  it('reach the total marks with the right topic spread and no repeats', () => {
-    for (const spec of MOCKS)
-      for (const seed of ['a', 'b', 'c']) {
-        const qs = buildMock(TEMPLATES, spec, seed);
+describe('practice papers', () => {
+  const papers = PAPER_LEVELS.flatMap((l) => l.papers);
+  it('reach the total marks with the right topic spread and no repeats, in every numbered set', () => {
+    for (const spec of papers)
+      for (let set = 1; set <= PAPER_SETS; set++) {
+        const qs = buildMock(TEMPLATES, spec, paperSeed(set));
         const total = totalMarks(qs);
-        expect(total, `${spec.id} total`).toBeLessThanOrEqual(spec.marks);
+        const name = `${spec.id} set ${set}`;
+        expect(total, `${name} total`).toBeLessThanOrEqual(spec.marks);
         // A-level questions are long, so the last few marks cannot always be filled.
-        expect(total, `${spec.id} total`).toBeGreaterThanOrEqual(spec.marks - (spec.tier === 'F' || spec.tier === 'H' ? 2 : 6));
+        expect(total, `${name} total`).toBeGreaterThanOrEqual(spec.marks - (spec.tier === 'Y12' || spec.tier === 'Y13' ? 6 : 2));
         expect(new Set(qs.map((q) => q.key)).size).toBe(qs.length);
-        expect(qs.every((q) => q.calc === spec.calc && q.tier === spec.tier)).toBe(true);
+        expect(qs.every((q) => q.calc === spec.calc && (spec.from ?? [spec.tier]).includes(q.tier)), name).toBe(true);
         for (const [strand, share] of spec.shares) {
           const got = totalMarks(qs.filter((q) => q.template.strand === strand));
-          expect(Math.abs(got - share * spec.marks), `${spec.id} ${strand}: ${got}`).toBeLessThanOrEqual(6);
+          expect(Math.abs(got - share * spec.marks), `${name} ${strand}: ${got}`).toBeLessThanOrEqual(6);
         }
+      }
+  });
+
+  it('are the same paper every time for a numbered set, so a teacher can set one', () => {
+    for (const spec of papers) {
+      const once = buildMock(TEMPLATES, spec, paperSeed(2)).map((q) => q.code);
+      expect(buildMock(TEMPLATES, spec, paperSeed(2)).map((q) => q.code)).toEqual(once);
+      expect(buildMock(TEMPLATES, spec, paperSeed(3)).map((q) => q.code)).not.toEqual(once);
+    }
+  });
+
+  it('give A-level papers both Year 12 and Year 13 questions', () => {
+    for (const spec of papers.filter((p) => p.from))
+      for (let set = 1; set <= PAPER_SETS; set++) {
+        const tiers = new Set(buildMock(TEMPLATES, spec, paperSeed(set)).map((q) => q.tier));
+        expect([...tiers].sort(), `${spec.id} set ${set}`).toEqual(['Y12', 'Y13']);
       }
   });
 });

@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { TIERS, type Question, type Tier } from '../engine/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Question, Tier } from '../engine/types';
 import { MarkScheme, QuestionView } from '../components/QuestionView';
 import { MathText } from '../components/Math';
 import { partLabel } from '../engine/labels';
 import { isCorrect, marking } from '../engine/practice';
 import { ReportProblem } from '../components/ReportProblem';
-import { radio, radioKeys } from '../components/radioKeys';
+import { LevelTabs } from '../components/LevelTabs';
+import { Icon } from '../components/Icon';
 
 interface Props {
   questions: Question[];
@@ -16,6 +17,16 @@ interface Props {
   onAgain: () => void;
   /** Just these questions (by position) again, with new numbers. */
   onRedo: (which: number[]) => void;
+  /** A paper sat online: minutes allowed (0 for no timer). */
+  minutes: number;
+  /** Saved with the score at the end, e.g. the paper's name. */
+  title: string;
+  /** One question marked: `right` of its `total` parts. */
+  onRecord: (q: Question, right: number, total: number) => void;
+  /** The set finished, with the score. */
+  onSession: (right: number, total: number) => void;
+  /** Go to the topics or papers page. */
+  onGo: (place: 'topics' | 'papers') => void;
 }
 
 type Result = 'right' | 'wrong';
@@ -39,20 +50,55 @@ const status = (p: Progress) => (p.results.some((r) => r === 'wrong') ? 'wrong' 
  * solution. Answers that are not plain numbers are marked by the student
  * against the mark scheme.
  */
-export function PracticeView({ questions, tier, onStart, onAgain, onRedo }: Props) {
+/** Minutes and seconds left, counting down from the start of the set; null with no time limit. */
+function useCountdown(minutes: number, key: string) {
+  const [now, setNow] = useState(() => Date.now());
+  const start = useRef(Date.now());
+  useEffect(() => {
+    start.current = Date.now();
+    setNow(Date.now());
+  }, [key, minutes]);
+  useEffect(() => {
+    if (!minutes) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [minutes]);
+  if (!minutes) return null;
+  return Math.max(0, Math.round((start.current + minutes * 60_000 - now) / 1000));
+}
+
+const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minutes, title, onRecord, onSession, onGo }: Props) {
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState<Progress[]>(() => questions.map(blank));
   const [done, setDone] = useState(false);
   const [startTier, setStartTier] = useState<Tier>(tier);
   const codes = questions.map((q) => q.code).join();
+  const left = useCountdown(minutes, codes);
+  // Questions already counted in the student's scores, and whether the finished set has been.
+  const recorded = useRef(new Set<number>());
+  const sessionSaved = useRef(false);
 
   // A new set starts again from the first question.
   useEffect(() => {
     setProgress(questions.map(blank));
     setIndex(0);
     setDone(false);
+    recorded.current = new Set();
+    sessionSaved.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codes]);
+
+  // Count each question in the scores once, when every part of it is marked.
+  useEffect(() => {
+    progress.forEach((x, i) => {
+      if (recorded.current.has(i) || !questions[i] || x.results.length !== questions[i].answers.length || x.results.some((r) => r === null)) return;
+      recorded.current.add(i);
+      onRecord(questions[i], x.results.filter((r) => r === 'right').length, x.results.length);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [progress]);
 
   const q = questions[index];
   const p = progress[index];
@@ -64,18 +110,22 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo }: Prop
         <h1>Practise with instant marking</h1>
         <p>Answer one question at a time. Your answer is checked straight away, then you see the worked solution.</p>
         <div className="practice-start">
-          <div className="quick-tiers" role="radiogroup" aria-label="Level" onKeyDown={radioKeys}>
-            {TIERS.map((t) => (
-              <button key={t.id} type="button" {...radio(startTier === t.id)} onClick={() => setStartTier(t.id)}>
-                <strong>{t.label}</strong>
-              </button>
-            ))}
-          </div>
+          <LevelTabs tier={startTier} onLevel={setStartTier} big />
           <button type="button" className="primary cta-big" onClick={() => onStart(startTier)}>
-            Start practising
+            Start a mixed set
           </button>
         </div>
-        <p className="hint">Want particular topics? Choose them in Build, then come back to Practice.</p>
+        <p className="hint">
+          Or practise one topic from{' '}
+          <button type="button" className="link" onClick={() => onGo('topics')}>
+            Topics
+          </button>
+          , or sit a full paper from{' '}
+          <button type="button" className="link" onClick={() => onGo('papers')}>
+            Papers
+          </button>
+          .
+        </p>
       </div>
     );
   }
@@ -102,6 +152,14 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo }: Prop
   const all = progress.flatMap((x) => x.results);
   const right = all.filter((r) => r === 'right').length;
   const answered = all.filter((r) => r !== null).length;
+
+  const finish = () => {
+    if (!sessionSaved.current && answered > 0) {
+      sessionSaved.current = true;
+      onSession(right, all.length);
+    }
+    setDone(true);
+  };
 
   if (done) {
     const weak = questions.filter((_, i) => progress[i].results.some((r) => r === 'wrong'));
@@ -155,7 +213,15 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo }: Prop
 
   return (
     <div className="practice">
-      <h1 className="sr-only">Practice</h1>
+      <div className="practice-head">
+        <h1>{title}</h1>
+        {left !== null && (
+          // Not a live region: it changes every second.
+          <span className={left === 0 ? 'practice-timer up' : left < 300 ? 'practice-timer low' : 'practice-timer'} role="timer">
+            <Icon name="clock" size={16} /> {left === 0 ? 'Time’s up' : `${clockText(left)} left`}
+          </span>
+        )}
+      </div>
       <div className="board-bar">
         <button type="button" onClick={() => setIndex(index - 1)} disabled={index === 0} aria-label="Previous question">
           ← Previous
@@ -169,7 +235,7 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo }: Prop
             Next →
           </button>
         ) : (
-          <button type="button" className={settled ? 'primary' : ''} onClick={() => setDone(true)}>
+          <button type="button" className={settled ? 'primary' : ''} onClick={finish}>
             Finish
           </button>
         )}

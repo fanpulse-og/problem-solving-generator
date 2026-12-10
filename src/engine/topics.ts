@@ -5,10 +5,10 @@ import type { SetOptions } from './generate';
 import { isALevel, levelsFor, type Level, type Template, type Tier } from './types';
 
 /** What the catalog keeps about each template. */
-export type TemplateInfo = Pick<Template, 'id' | 'strand' | 'subtopic' | 'tiers' | 'levels' | 'levelsByTier'>;
+export type TemplateInfo = Pick<Template, 'id' | 'title' | 'strand' | 'subtopic' | 'tiers' | 'levels' | 'levelsByTier'>;
 
 export const catalogFrom = (ts: Template[]): TemplateInfo[] =>
-  ts.map(({ id, strand, subtopic, tiers, levels, levelsByTier }) => ({ id, strand, subtopic, tiers, levels, ...(levelsByTier ? { levelsByTier } : {}) }));
+  ts.map(({ id, title, strand, subtopic, tiers, levels, levelsByTier }) => ({ id, title, strand, subtopic, tiers, levels, ...(levelsByTier ? { levelsByTier } : {}) }));
 
 /** Every template, in registry order (strand, sub-topic, title). */
 export const CATALOG = catalog as TemplateInfo[];

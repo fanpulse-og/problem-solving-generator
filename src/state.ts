@@ -1,7 +1,7 @@
 import type { SetOptions } from './engine/generate';
 import { currentSubtopics } from './engine/topics';
 
-export type View = 'home' | 'build' | 'bank' | 'board' | 'worksheet' | 'practice';
+export type View = 'home' | 'topics' | 'papers' | 'build' | 'bank' | 'board' | 'worksheet' | 'practice';
 
 export const DEFAULT_OPTIONS: SetOptions = {
   tier: 'F',
@@ -56,7 +56,7 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
 export function readHash(hash = location.hash): UrlState {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   // A bare address is the home page; links from before it existed (no path, but settings) open the builder.
-  const view: View = path === 'board' || path === 'worksheet' || path === 'build' || path === 'bank' || path === 'practice' ? path : query ? 'build' : 'home';
+  const view: View = path === 'board' || path === 'worksheet' || path === 'build' || path === 'bank' || path === 'practice' || path === 'topics' || path === 'papers' ? path : query ? 'build' : 'home';
   const p = new URLSearchParams(query);
   let options: SetOptions = { ...DEFAULT_OPTIONS };
   try {
