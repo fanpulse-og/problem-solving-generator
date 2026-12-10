@@ -1,6 +1,7 @@
-import { CATALOG, subtopicsByStrand } from '../engine/topics';
-import { levelsFor, type Strand, type Tier } from '../engine/types';
-import { percent, tallyOf, type Progress } from '../progress';
+import type { CSSProperties } from 'react';
+import { problemTopics } from '../engine/topics';
+import type { Strand, Tier } from '../engine/types';
+import { GOALS, STAR_WORDS, doneToday, resumeTally, stars, streak, tallyOf, thisWeek, type Progress, type Resume } from '../progress';
 import { tuitionHref } from '../components/Tuition';
 import { Icon, type IconName } from '../components/Icon';
 import { LevelTabs, levelName } from '../components/LevelTabs';
@@ -11,28 +12,20 @@ type Place = 'topics' | 'papers' | 'build' | 'bank' | 'board' | 'worksheet';
 interface Props {
   tier: Tier;
   progress: Progress;
+  /** A practice set left part way through. */
+  resume: Resume | null;
   onLevel: (tier: Tier) => void;
   /** A mixed set at the chosen level, in practice mode. */
   onQuickPractice: () => void;
+  onCarryOn: () => void;
+  onForget: () => void;
+  onGoal: (goal: number) => void;
   onGo: (place: Place) => void;
   onPractiseTopic: (strand: Strand, subtopic: string) => void;
   onClearProgress: () => void;
 }
 
-const PROBLEM = (t: (typeof CATALOG)[number], tier: Tier) => t.tiers.includes(tier) && levelsFor(t, tier).some((l) => l !== 'skill');
-
-/** Topics at this level with a score below 70%, weakest first (at least two parts tried). */
-function toWorkOn(progress: Progress, tier: Tier) {
-  const out: { strand: Strand; sub: string; pct: number }[] = [];
-  for (const [strand, subs] of subtopicsByStrand(tier)) {
-    for (const sub of subs) {
-      const ids = CATALOG.filter((t) => t.strand === strand && t.subtopic === sub && PROBLEM(t, tier)).map((t) => t.id);
-      const tally = tallyOf(progress, ids);
-      if (tally && tally.total >= 2 && percent(tally) < 70) out.push({ strand: strand as Strand, sub, pct: percent(tally) });
-    }
-  }
-  return out.sort((a, b) => a.pct - b.pct).slice(0, 4);
-}
+const greeting = (h: number) => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -40,99 +33,208 @@ const when = (iso: string) => {
   return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? `${days} days ago` : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 };
 
-function Tile({ icon, title, text, action, onClick, tone }: { icon: IconName; title: string; text: string; action: string; onClick: () => void; tone: string }) {
+/**
+ * Four topics for the home page: the ones practised most recently, then
+ * untried ones (a different few each day) to fill the row.
+ */
+function pickTopics(progress: Progress, tier: Tier, now: Date) {
+  const all = problemTopics(tier).map((t) => {
+    const last = t.ids.reduce((m, id) => (progress.types[id]?.last ?? '') > m ? progress.types[id].last : m, '');
+    return { ...t, last, tally: tallyOf(progress, t.ids) };
+  });
+  const tried = all.filter((t) => t.tally).sort((a, b) => (a.last < b.last ? 1 : -1));
+  const fresh = all.filter((t) => !t.tally);
+  const day = Math.floor(now.getTime() / 86_400_000);
+  const start = fresh.length ? (day * 7) % fresh.length : 0;
+  const rotated = [...fresh.slice(start), ...fresh.slice(0, start)];
+  return { shown: [...tried, ...rotated].slice(0, 4), count: all.length };
+}
+
+function Stars({ n }: { n: number }) {
   return (
-    <button type="button" className={`tile ${tone}`} onClick={onClick}>
-      <span className="tile-icon">
+    <span className="stars" role="img" aria-label={`${n} of 3 stars`}>
+      {[1, 2, 3].map((i) => (
+        <span key={i} className={i <= n ? 'on' : ''} aria-hidden="true">
+          ★
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Action({ icon, title, text, onClick, tone }: { icon: IconName; title: string; text: string; onClick: () => void; tone: string }) {
+  return (
+    <button type="button" className={`action ${tone}`} onClick={onClick}>
+      <span className="action-icon">
         <Icon name={icon} size={26} />
       </span>
-      <span className="tile-title">{title}</span>
-      <span className="tile-text">{text}</span>
-      <span className="tile-go">
-        {action} <Icon name="arrow" size={16} />
+      <span className="action-title">
+        {title} <Icon name="arrow" size={18} />
       </span>
+      <span className="action-text">{text}</span>
     </button>
   );
 }
 
-export function HomeView({ tier, progress, onLevel, onQuickPractice, onGo, onPractiseTopic, onClearProgress }: Props) {
-  const topics = [...subtopicsByStrand(tier).values()].reduce((n, s) => n + s.length, 0);
-  const weak = toWorkOn(progress, tier);
-  const recent = progress.sessions.slice(0, 4);
-  const types = CATALOG.filter((t) => PROBLEM(t, tier)).length;
+function GoalCard({ progress, onGoal }: { progress: Progress; onGoal: (goal: number) => void }) {
+  const now = new Date();
+  const today = doneToday(progress, now);
+  const goal = progress.goal;
+  const run = streak(progress, now);
+  const week = thisWeek(progress, now);
+  const share = Math.min(1, today / goal);
+  return (
+    <section className="goal-card" aria-labelledby="goal-h">
+      <div className="goal-ring" style={{ '--p': `${share * 100}%` } as CSSProperties} role="img" aria-label={`${today} of ${goal} questions done today`}>
+        <span>{share >= 1 ? <Icon name="check" size={26} /> : `${today}/${goal}`}</span>
+      </div>
+      <div className="goal-body">
+        <div className="goal-top">
+          <h2 id="goal-h">Today’s goal</h2>
+          <label className="goal-select">
+            <span className="sr-only">Questions a day</span>
+            <select value={goal} onChange={(e) => onGoal(Number(e.target.value))}>
+              {GOALS.map((g) => (
+                <option key={g} value={g}>
+                  {g} a day
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p className="goal-text">{today >= goal ? 'Goal hit. Nice work!' : today === 0 ? `Answer ${goal} questions today.` : `${goal - today} more to hit it.`}</p>
+        <p className={run ? 'streak on' : 'streak'}>
+          <Icon name="flame" size={18} /> {run ? `${run}-day streak` : 'Practise today to start a streak'}
+        </p>
+        <ol className="week" aria-label="This week">
+          {week.map((d) => (
+            <li key={d.key} className={`${d.done ? 'done' : ''}${d.today ? ' today' : ''}`} title={d.name}>
+              <span aria-hidden="true">{d.label}</span>
+              <span className="sr-only">
+                {d.name}: {d.done ? 'practised' : d.future ? 'still to come' : 'no practice'}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onCarryOn, onForget, onGoal, onGo, onPractiseTopic, onClearProgress }: Props) {
+  const now = new Date();
+  const { shown, count } = pickTopics(progress, tier, now);
+  const recent = progress.sessions.slice(0, 3);
+  const r = resume && resumeTally(resume);
   return (
     <div className="home">
-      <section className="hero">
-        <p className="kicker">Free · No sign-up · Edexcel-style</p>
-        <h1>Exam-style maths practice, marked as you go</h1>
-        <p className="tagline">Questions like the real exam, a new set of numbers every time, and a worked solution for every answer.</p>
-        <p className="level-prompt">I’m studying:</p>
-        <LevelTabs tier={tier} onLevel={onLevel} big />
-      </section>
-
-      <section className="tiles" aria-label="What do you want to do?">
-        <Tile icon="practise" tone="tone-blue" title="Quick practice" text={`A mixed set of ${levelName(tier)} questions. Type your answers and see straight away if you’re right.`} action="Start now" onClick={onQuickPractice} />
-        <Tile icon="topics" tone="tone-green" title="Revise a topic" text={`${topics} topics and ${types} question types. See your score on each one.`} action="Choose a topic" onClick={() => onGo('topics')} />
-        <Tile icon="papers" tone="tone-purple" title="Practice papers" text="Full papers in the exam format. Sit one online with a timer, or print it with the mark scheme." action="See the papers" onClick={() => onGo('papers')} />
-      </section>
-
-      <section className="progress-panel" aria-labelledby="progress-h">
-        <div className="progress-head">
-          <h2 id="progress-h">
-            <Icon name="chart" size={22} /> Your progress
-          </h2>
-          {recent.length > 0 && (
-            <button
-              type="button"
-              className="link small"
-              onClick={() => {
-                if (window.confirm('Clear all your scores on this device? This cannot be undone.')) onClearProgress();
-              }}
-            >
-              Clear my scores
-            </button>
-          )}
+      <section className="greet">
+        <div className="greet-text">
+          <h1>{greeting(now.getHours())}! Ready for some maths?</h1>
+          <p className="tagline">Exam-style questions with new numbers every time, marked as you go. Free, no sign-up.</p>
+          <div className="greet-level">
+            <span>I’m studying:</span>
+            <LevelTabs tier={tier} onLevel={onLevel} />
+          </div>
         </div>
+        <GoalCard progress={progress} onGoal={onGoal} />
+      </section>
+
+      {resume && r ? (
+        <section className="spotlight" aria-labelledby="spot-h">
+          <div>
+            <p className="spot-kicker">Carry on where you left off</p>
+            <h2 id="spot-h">{resume.label}</h2>
+            <div className="spot-progress">
+              <span className="spot-bar" role="img" aria-label={`${r.finished} of ${resume.codes.length} questions done`}>
+                <span style={{ width: `${Math.max(4, (100 * r.finished) / resume.codes.length)}%` }} />
+              </span>
+              <span>
+                Question {Math.min(resume.index + 1, resume.codes.length)} of {resume.codes.length}
+                {r.parts > 0 && ` · ${r.right} right so far`}
+              </span>
+            </div>
+          </div>
+          <div className="spot-actions">
+            <button type="button" className="spot-go" onClick={onCarryOn}>
+              Continue <Icon name="arrow" size={20} />
+            </button>
+            <button type="button" className="link spot-forget" onClick={onForget}>
+              Start fresh instead
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section className="spotlight" aria-labelledby="spot-h">
+          <div>
+            <p className="spot-kicker">Start here</p>
+            <h2 id="spot-h">A quick {levelName(tier)} set</h2>
+            <p className="spot-text">Questions from across the course. Type your answers, see straight away if you’re right, then check the worked solution.</p>
+          </div>
+          <div className="spot-actions">
+            <button type="button" className="spot-go" onClick={onQuickPractice}>
+              Start <Icon name="arrow" size={20} />
+            </button>
+          </div>
+        </section>
+      )}
+
+      <section className="actions" aria-label="What do you want to do?">
+        <Action icon="bolt" tone="tone-blue" title="Quick practice" text="A mixed set with instant marking." onClick={onQuickPractice} />
+        <Action icon="topics" tone="tone-green" title="Revise a topic" text={`Earn up to 3 stars on each of ${count} topics.`} onClick={() => onGo('topics')} />
+        <Action icon="papers" tone="tone-coral" title="Practice papers" text="Full papers, timed, with mark schemes." onClick={() => onGo('papers')} />
+      </section>
+
+      <section aria-labelledby="your-topics-h">
+        <div className="sec-head">
+          <h2 id="your-topics-h">Your topics</h2>
+          <button type="button" className="link sec-link" onClick={() => onGo('topics')}>
+            See all {count} <Icon name="arrow" size={16} />
+          </button>
+        </div>
+        <ul className="star-topics">
+          {shown.map((t) => {
+            const n = stars(t.tally);
+            return (
+              <li key={t.sub}>
+                <button type="button" className={`star-topic ${strandClass(t.strand)}`} onClick={() => onPractiseTopic(t.strand, t.sub)}>
+                  <Stars n={n} />
+                  <span className="star-name">{t.sub}</span>
+                  <span className="star-score">{t.tally ? `${t.tally.right} of ${t.tally.total} parts right` : t.strand}</span>
+                  <span className={`pill s${n}`}>{n === 0 ? 'Try it' : STAR_WORDS[n]}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
         {recent.length === 0 ? (
-          <p className="progress-empty">Practise any set and your scores show up here, with the topics to work on next. They’re saved on this device only: no account needed.</p>
+          <p className="progress-empty">Your scores and stars are saved on this device only. No account needed.</p>
         ) : (
-          <div className="progress-grid">
-            <div>
+          <div className="recent-box">
+            <div className="sec-head small">
               <h3>Recent practice</h3>
-              <ul className="recent">
-                {recent.map((s) => {
-                  const pct = s.total ? Math.round((100 * s.right) / s.total) : 0;
-                  return (
-                    <li key={s.at}>
-                      <span className="recent-title">{s.title}</span>
-                      <span className="recent-when">{when(s.at)}</span>
-                      <span className={`pill ${pct >= 80 ? 'good' : pct >= 50 ? 'ok' : 'low'}`}>{pct}%</span>
-                    </li>
-                  );
-                })}
-              </ul>
+              <button
+                type="button"
+                className="link small"
+                onClick={() => {
+                  if (window.confirm('Clear all your scores, stars and streak on this device? This cannot be undone.')) onClearProgress();
+                }}
+              >
+                Clear my scores
+              </button>
             </div>
-            <div>
-              <h3>
-                <Icon name="target" size={18} /> Topics to work on
-              </h3>
-              {weak.length === 0 ? (
-                <p className="progress-empty">Nothing below 70% at {levelName(tier)} yet. Keep it up!</p>
-              ) : (
-                <ul className="weak">
-                  {weak.map((w) => (
-                    <li key={w.sub} className={strandClass(w.strand)}>
-                      <span>
-                        <strong>{w.sub}</strong> <span className="pill low">{w.pct}%</span>
-                      </span>
-                      <button type="button" onClick={() => onPractiseTopic(w.strand, w.sub)}>
-                        Practise
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <ul className="recent">
+              {recent.map((s) => {
+                const pct = s.total ? Math.round((100 * s.right) / s.total) : 0;
+                return (
+                  <li key={s.at}>
+                    <span className="recent-title">{s.title}</span>
+                    <span className="recent-when">{when(s.at)}</span>
+                    <span className={`pill ${pct >= 80 ? 'good' : pct >= 50 ? 'ok' : 'low'}`}>{pct}%</span>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
       </section>

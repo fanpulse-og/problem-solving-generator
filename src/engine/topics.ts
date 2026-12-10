@@ -2,7 +2,7 @@
 // and filters work without loading the generators (src/bank.ts loads those).
 import catalog from './catalog.json';
 import type { SetOptions } from './generate';
-import { isALevel, levelsFor, type Level, type Template, type Tier } from './types';
+import { STRANDS, isALevel, levelsFor, type Level, type Strand, type Template, type Tier } from './types';
 
 /** What the catalog keeps about each template. */
 export type TemplateInfo = Pick<Template, 'id' | 'title' | 'strand' | 'subtopic' | 'tiers' | 'levels' | 'levelsByTier'>;
@@ -44,4 +44,16 @@ export function withTier(o: SetOptions, tier: Tier): SetOptions {
   const offered = strands.flatMap((s) => subs.get(s) ?? []);
   // A strand whose picked sub-topics all disappear falls back to the whole strand.
   return { ...o, tier, strands, subtopics: o.subtopics.filter((x) => offered.includes(x)), calc: isALevel(tier) ? 'any' : o.calc };
+}
+
+/** The problem-solving topics at a tier, in specification order, each with its question types (not skill drills). */
+export function problemTopics(tier: Tier): { strand: Strand; sub: string; ids: string[] }[] {
+  const out: { strand: Strand; sub: string; ids: string[] }[] = [];
+  const strands = [...subtopicsByStrand(tier, ['foundational', 'core', 'stretch']).entries()].sort((a, b) => STRANDS.indexOf(a[0] as Strand) - STRANDS.indexOf(b[0] as Strand));
+  for (const [strand, subs] of strands)
+    for (const sub of subs) {
+      const ids = CATALOG.filter((t) => t.strand === strand && t.subtopic === sub && t.tiers.includes(tier) && levelsFor(t, tier).some((l) => l !== 'skill')).map((t) => t.id);
+      if (ids.length) out.push({ strand: strand as Strand, sub, ids });
+    }
+  return out;
 }

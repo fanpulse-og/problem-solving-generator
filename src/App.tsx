@@ -5,7 +5,7 @@ import { HomeView } from './views/HomeView';
 import { paperLevel, paperSeed, paperTitle, type MockSpec } from './engine/mock';
 import { Icon, type IconName } from './components/Icon';
 import { LEVEL_CHOICES, levelName } from './components/LevelTabs';
-import { clearProgress, loadLevel, loadProgress, recordQuestion, recordSession, storeLevel } from './progress';
+import { clearProgress, loadLevel, loadProgress, loadResume, recordQuestion, recordSession, setGoal, storeLevel, storeResume, type Resume } from './progress';
 import { TuitionButton } from './components/Tuition';
 import type { Clear } from './components/ClearSet';
 import { withTier } from './engine/topics';
@@ -54,6 +54,12 @@ export default function App() {
     return stored && !/[?&]tier=/.test(location.hash) ? withTier(initial.options, stored) : initial.options;
   });
   const [progress, setProgress] = useState(loadProgress);
+  // A practice set left part way through.
+  const [resume, setResume] = useState<Resume | null>(loadResume);
+  const keepResume = (r: Resume | null) => {
+    storeResume(r);
+    setResume(r);
+  };
   useEffect(() => storeLevel(options.tier), [options.tier]);
   const setLevel = (tier: Tier) => setOptions((o) => withTier(o, tier));
   // Filled from the link's codes once the generators have loaded.
@@ -303,6 +309,21 @@ export default function App() {
     setSheet({ ...DEFAULT_SHEET, time: spec.minutes });
     go(mode === 'print' ? 'worksheet' : 'practice');
   };
+  /** Pick up the practice set the student left part way through. */
+  const carryOn = () => {
+    if (!resume) return;
+    setOptions((o) => withTier(o, resume.tier));
+    setLocked(new Set());
+    withBank((b) => {
+      setQuestions(fromCodes(b, resume.codes));
+      setIndex(0);
+    });
+    setExample(null);
+    autoTitle.current = resume.title;
+    setTitle(resume.title);
+    setSheet({ ...DEFAULT_SHEET, time: resume.minutes });
+    go('practice');
+  };
   // What a practice set is called on screen and in the scores.
   const practiceTitle = title === DEFAULT_TITLE ? `${levelName(options.tier)}: mixed practice` : title.includes(' · ') ? title : `${title} · ${levelName(options.tier)}`;
 
@@ -384,7 +405,14 @@ export default function App() {
             onQuickPractice={() => startSet(withTier({ ...options, strands: [], subtopics: [] }, options.tier), 'practice')}
             onGo={go}
             onPractiseTopic={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'practice')}
-            onClearProgress={() => setProgress(clearProgress())}
+            onClearProgress={() => {
+              setProgress(clearProgress);
+              setResume(null);
+            }}
+            resume={resume}
+            onCarryOn={carryOn}
+            onForget={() => keepResume(null)}
+            onGoal={(g) => setProgress((p) => setGoal(p, g))}
           />
         )}
         {view !== 'home' && view !== 'topics' && view !== 'papers' && !bank ? (
@@ -448,7 +476,10 @@ export default function App() {
         )}
         {view === 'practice' && (
           <PracticeView
+            key={questions.map((q) => q.code).join()}
             questions={questions}
+            resume={resume}
+            onSave={(s) => keepResume(s && { ...s, title, label: practiceTitle, tier: options.tier, minutes: sheet.time, at: new Date().toISOString() })}
             tier={options.tier}
             minutes={sheet.time}
             title={practiceTitle}

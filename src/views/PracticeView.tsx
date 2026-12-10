@@ -7,6 +7,7 @@ import { isCorrect, marking } from '../engine/practice';
 import { ReportProblem } from '../components/ReportProblem';
 import { LevelTabs } from '../components/LevelTabs';
 import { Icon } from '../components/Icon';
+import type { QuestionState, Resume } from '../progress';
 
 interface Props {
   questions: Question[];
@@ -27,17 +28,15 @@ interface Props {
   onSession: (right: number, total: number) => void;
   /** Go to the topics or papers page. */
   onGo: (place: 'topics' | 'papers') => void;
+  /** A set left part way through: picked up again if it is this set. */
+  resume: Resume | null;
+  /** Remember where the student is in this set (null once it is finished). */
+  onSave: (s: { codes: string[]; index: number; state: QuestionState[]; left: number | null } | null) => void;
 }
 
 type Result = 'right' | 'wrong';
 /** What has happened on one question: a result for each part once it is settled. */
-interface Progress {
-  typed: string[];
-  tries: number;
-  results: (Result | null)[];
-  revealed: boolean;
-  hint: boolean;
-}
+type Progress = QuestionState;
 
 const blank = (q: Question): Progress => ({ typed: q.answers.map(() => ''), tries: 0, results: q.answers.map(() => null), revealed: false, hint: false });
 /** A plain number (with or without units): the phone can offer its number keypad. */
@@ -51,12 +50,14 @@ const status = (p: Progress) => (p.results.some((r) => r === 'wrong') ? 'wrong' 
  * against the mark scheme.
  */
 /** Minutes and seconds left, counting down from the start of the set; null with no time limit. */
-function useCountdown(minutes: number, key: string) {
+function useCountdown(minutes: number, key: string, startLeft: number | null) {
   const [now, setNow] = useState(() => Date.now());
   const start = useRef(Date.now());
   useEffect(() => {
-    start.current = Date.now();
+    // A paper picked up again carries on from the time it had left.
+    start.current = Date.now() - (startLeft === null ? 0 : Math.max(0, minutes * 60 - startLeft) * 1000);
     setNow(Date.now());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, minutes]);
   useEffect(() => {
     if (!minutes) return;
@@ -69,26 +70,37 @@ function useCountdown(minutes: number, key: string) {
 
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minutes, title, onRecord, onSession, onGo }: Props) {
-  const [index, setIndex] = useState(0);
-  const [progress, setProgress] = useState<Progress[]>(() => questions.map(blank));
+// The parent gives each set its own instance (keyed by its codes), so a new set starts fresh.
+export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minutes, title, onRecord, onSession, onGo, resume, onSave }: Props) {
+  const codes = questions.map((q) => q.code).join();
+  // The saved place, if it belongs to this set and still fits its questions.
+  const [saved] = useState(() => (resume && resume.codes.join() === codes && resume.state.length === questions.length && resume.state.every((s, i) => s.results.length === questions[i].answers.length) ? resume : null));
+  const [index, setIndex] = useState(() => (saved ? Math.min(saved.index, questions.length - 1) : 0));
+  const [progress, setProgress] = useState<Progress[]>(() => (saved ? saved.state : questions.map(blank)));
   const [done, setDone] = useState(false);
   const [startTier, setStartTier] = useState<Tier>(tier);
-  const codes = questions.map((q) => q.code).join();
-  const left = useCountdown(minutes, codes);
-  // Questions already counted in the student's scores, and whether the finished set has been.
-  const recorded = useRef(new Set<number>());
+  const left = useCountdown(minutes, codes, saved?.left ?? null);
+  // Questions already counted in the student's scores (a saved set's finished ones were), and whether the finished set has been.
+  const recorded = useRef(new Set<number>(saved ? saved.state.flatMap((s, i) => (s.results.every((r) => r !== null) ? [i] : [])) : []));
   const sessionSaved = useRef(false);
 
-  // A new set starts again from the first question.
+  // Remember where the student is, once they have started, until the set is finished.
+  const started = (pr: Progress[]) => pr.some((x) => x.tries > 0 || x.revealed || x.results.some((r) => r !== null));
+  const latest = useRef({ progress, index, left });
+  latest.current = { progress, index, left };
+  const save = () => {
+    const { progress: pr, index: i, left: l } = latest.current;
+    if (!sessionSaved.current && questions.length && started(pr)) onSave({ codes: questions.map((q) => q.code), index: i, state: pr, left: l });
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(save, [progress, index]);
+  // A timed paper also keeps its time left, now and then and on leaving the page.
   useEffect(() => {
-    setProgress(questions.map(blank));
-    setIndex(0);
-    setDone(false);
-    recorded.current = new Set();
-    sessionSaved.current = false;
+    if (left !== null && left % 15 === 0) save();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [codes]);
+  }, [left]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => save, []);
 
   // Count each question in the scores once, when every part of it is marked.
   useEffect(() => {
@@ -154,10 +166,9 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
   const answered = all.filter((r) => r !== null).length;
 
   const finish = () => {
-    if (!sessionSaved.current && answered > 0) {
-      sessionSaved.current = true;
-      onSession(right, all.length);
-    }
+    if (!sessionSaved.current && answered > 0) onSession(right, all.length);
+    sessionSaved.current = true;
+    onSave(null);
     setDone(true);
   };
 

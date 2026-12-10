@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CATALOG, subtopicsByStrand } from '../engine/topics';
 import { STRANDS, levelsFor, type Strand, type Tier } from '../engine/types';
-import { percent, tallyOf, type Progress } from '../progress';
+import { STAR_WORDS, percent, stars, tallyOf, type Progress } from '../progress';
 import { Icon } from '../components/Icon';
 import { LevelTabs, levelName } from '../components/LevelTabs';
 import { strandClass } from '../components/strand';
@@ -74,6 +74,13 @@ export function TopicsView({ tier, progress, onLevel, onPractise, onWorksheet }:
                     <p className="topic-score none">Not tried yet</p>
                   ) : (
                     <div className={`topic-score ${band(pct)}`}>
+                      <span className="stars" role="img" aria-label={`${stars(tally)} of 3 stars: ${STAR_WORDS[stars(tally)]}`}>
+                        {[1, 2, 3].map((i) => (
+                          <span key={i} className={i <= stars(tally) ? 'on' : ''} aria-hidden="true">
+                            ★
+                          </span>
+                        ))}
+                      </span>
                       <span className="topic-bar" role="img" aria-label={`${pct}% right`}>
                         <span style={{ width: `${Math.max(pct, 3)}%` }} />
                       </span>

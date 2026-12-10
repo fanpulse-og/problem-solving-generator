@@ -48,17 +48,31 @@ export interface Progress {
   types: Record<string, Tally>;
   /** Newest first. */
   sessions: Session[];
+  /** Questions finished on each day (local date, YYYY-MM-DD), for the daily goal and streak. */
+  days: Record<string, number>;
+  /** Questions a day the student is aiming for. */
+  goal: number;
 }
 
-const EMPTY: Progress = { types: {}, sessions: [] };
+export const GOALS = [5, 10, 20] as const;
+const DEFAULT_GOAL = 10;
+const EMPTY: Progress = { types: {}, sessions: [], days: {}, goal: DEFAULT_GOAL };
 const MAX_SESSIONS = 30;
+/** Days of history kept: enough for a long streak. */
+const MAX_DAYS = 400;
 
 export function loadProgress(): Progress {
   try {
     const raw = localStorage.getItem(PROGRESS_KEY);
     if (!raw) return EMPTY;
     const p = JSON.parse(raw) as Partial<Progress>;
-    return { types: p.types && typeof p.types === 'object' ? p.types : {}, sessions: Array.isArray(p.sessions) ? p.sessions : [] };
+    const obj = (x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+    return {
+      types: obj(p.types) as Progress['types'],
+      sessions: Array.isArray(p.sessions) ? p.sessions : [],
+      days: obj(p.days) as Progress['days'],
+      goal: GOALS.includes(p.goal as never) ? (p.goal as number) : DEFAULT_GOAL,
+    };
   } catch {
     return EMPTY;
   }
@@ -72,10 +86,22 @@ function store(p: Progress) {
   }
 }
 
+/** A local calendar day as YYYY-MM-DD. */
+export function dayKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
 /** Count one marked question: `right` of its `total` parts. */
 export function recordQuestion(p: Progress, templateId: string, right: number, total: number, now = new Date()): Progress {
   const was = p.types[templateId] ?? { right: 0, total: 0, last: '' };
-  const next = { ...p, types: { ...p.types, [templateId]: { right: was.right + right, total: was.total + total, last: now.toISOString() } } };
+  const today = dayKey(now);
+  const days = Object.fromEntries(
+    Object.entries({ ...p.days, [today]: (p.days[today] ?? 0) + 1 })
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .slice(0, MAX_DAYS),
+  );
+  const next = { ...p, days, types: { ...p.types, [templateId]: { right: was.right + right, total: was.total + total, last: now.toISOString() } } };
   store(next);
   return next;
 }
@@ -86,9 +112,117 @@ export function recordSession(p: Progress, s: Omit<Session, 'at'>, now = new Dat
   return next;
 }
 
-export function clearProgress(): Progress {
-  store(EMPTY);
-  return EMPTY;
+export function setGoal(p: Progress, goal: number): Progress {
+  const next = { ...p, goal };
+  store(next);
+  return next;
+}
+
+/** Wipes the scores, history and any set in progress; the daily goal stays. */
+export function clearProgress(p: Progress): Progress {
+  const next = { ...EMPTY, goal: p.goal };
+  store(next);
+  storeResume(null);
+  return next;
+}
+
+/** Questions finished today. */
+export const doneToday = (p: Progress, now = new Date()) => p.days[dayKey(now)] ?? 0;
+
+/**
+ * Days in a row with at least one question finished, up to today. A streak is
+ * still alive if today has nothing yet but yesterday did.
+ */
+export function streak(p: Progress, now = new Date()): number {
+  let d = p.days[dayKey(now)] ? now : addDays(now, -1);
+  let n = 0;
+  while (p.days[dayKey(d)]) {
+    n++;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+
+/** This week, Monday to Sunday: whether each day had practice. */
+export function thisWeek(p: Progress, now = new Date()): { key: string; label: string; name: string; done: boolean; today: boolean; future: boolean }[] {
+  const monday = addDays(now, -((now.getDay() + 6) % 7));
+  const today = dayKey(now);
+  return ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((name, i) => {
+    const key = dayKey(addDays(monday, i));
+    return { key, label: name[0], name, done: !!p.days[key], today: key === today, future: key > today };
+  });
+}
+
+/**
+ * Stars for a topic: 1 for trying it, 2 at 60% or more, 3 at 85% or more over
+ * at least 10 parts (so one lucky question isn't mastery).
+ */
+export function stars(t: { right: number; total: number } | null): 0 | 1 | 2 | 3 {
+  if (!t || !t.total) return 0;
+  const pct = percent(t);
+  return pct >= 85 && t.total >= 10 ? 3 : pct >= 60 ? 2 : 1;
+}
+export const STAR_WORDS = ['Not tried yet', 'Work on this', 'Nearly there', 'Mastered'] as const;
+
+/** One question part way through a practice set. */
+export interface QuestionState {
+  typed: string[];
+  tries: number;
+  results: ('right' | 'wrong' | null)[];
+  revealed: boolean;
+  hint: boolean;
+}
+
+/** A practice set left part way through, so the student can carry on. */
+export interface Resume {
+  codes: string[];
+  /** The set's own title (as in the link). */
+  title: string;
+  /** What it was called on screen, e.g. "GCSE Higher: mixed practice". */
+  label: string;
+  tier: Tier;
+  minutes: number;
+  /** Seconds left on a timed paper; null with no timer. */
+  left: number | null;
+  index: number;
+  state: QuestionState[];
+  at: string;
+}
+
+const RESUME_KEY = 'mps.resume.v1';
+
+export function loadResume(): Resume | null {
+  try {
+    const raw = localStorage.getItem(RESUME_KEY);
+    if (!raw) return null;
+    const r = JSON.parse(raw) as Resume;
+    const ok = Array.isArray(r.codes) && Array.isArray(r.state) && r.codes.length === r.state.length && r.codes.length > 0 && TIER_IDS.includes(r.tier) && typeof r.label === 'string';
+    return ok ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeResume(r: Resume | null) {
+  try {
+    if (r) localStorage.setItem(RESUME_KEY, JSON.stringify(r));
+    else localStorage.removeItem(RESUME_KEY);
+  } catch {
+    /* storage blocked or full */
+  }
+}
+
+/** How far through a saved set: questions finished and parts right. */
+export function resumeTally(r: Resume): { finished: number; right: number; parts: number } {
+  let finished = 0;
+  let right = 0;
+  let parts = 0;
+  for (const s of r.state) {
+    if (s.results.length && s.results.every((x) => x !== null)) finished++;
+    right += s.results.filter((x) => x === 'right').length;
+    parts += s.results.filter((x) => x !== null).length;
+  }
+  return { finished, right, parts };
 }
 
 /** Combined tally of several question types (a topic), or null if none has been tried. */
