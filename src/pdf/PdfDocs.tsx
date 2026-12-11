@@ -212,7 +212,7 @@ export const answeredOnFigure = (ask: string) =>
 
 /** A reason or an explanation is written on lines; anything else is worked out and put on the answer line. */
 const writtenAnswer = (ask: string, answer: string) =>
-  answer.length > 45 || /\b(explain|reasons?|why|show that|prove|comment|describe|justify|right\?|correct\?|true\?|agree|decide|criticis|what is wrong|mistake|error)\b/i.test(ask);
+  answer.length > 45 || (/\b(explain|reasons?|why|show that|prove|comment|describe|justify|agree|decide|criticis|what is wrong|mistake|error)\b/i.test(ask) || /\b(right|correct|true)\?/i.test(ask));
 
 function PaperQuestion({ q, n }: { q: Question; n: number }) {
   const { stem, parts } = q.content;
