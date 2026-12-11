@@ -64,60 +64,68 @@ describe('practice marking', () => {
 
 describe('practice papers', () => {
   const papers = PAPER_LEVELS.flatMap((l) => l.papers);
-  it('reach the total marks with the right topic spread and no repeats, in every numbered set', () => {
-    for (const spec of papers)
-      for (let set = 1; set <= PAPER_SETS; set++) {
-        const qs = buildMock(TEMPLATES, spec, paperSeed(set));
-        const total = totalMarks(qs);
-        const name = `${spec.id} set ${set}`;
-        expect(total, `${name} total`).toBeLessThanOrEqual(spec.marks);
-        // A-level questions are long, so the last few marks cannot always be filled.
-        expect(total, `${name} total`).toBeGreaterThanOrEqual(spec.marks - (spec.tier === 'Y12' || spec.tier === 'Y13' ? 6 : 2));
-        expect(new Set(qs.map((q) => q.key)).size).toBe(qs.length);
-        expect(qs.every((q) => q.calc === spec.calc && (spec.from ?? [spec.tier]).includes(q.tier)), name).toBe(true);
-        for (const [strand, share] of spec.shares) {
-          const got = totalMarks(qs.filter((q) => q.template.strand === strand));
-          expect(Math.abs(got - share * spec.marks), `${name} ${strand}: ${got}`).toBeLessThanOrEqual(6);
-        }
+  // Each numbered set's paper, built once: the tests below share them, and each
+  // test covers one paper so that no test keeps the test runner busy for long.
+  const built = new Map<string, ReturnType<typeof buildMock>>();
+  const paper = (spec: (typeof papers)[number], set: number) => {
+    const k = `${spec.id}:${set}`;
+    if (!built.has(k)) built.set(k, buildMock(TEMPLATES, spec, paperSeed(set)));
+    return built.get(k)!;
+  };
+  const each = papers.map((spec) => [spec.id, spec] as const);
+  it.each(each)('%s reaches the total marks with the right topic spread and no repeats, in every numbered set', (_, spec) => {
+    for (let set = 1; set <= PAPER_SETS; set++) {
+      const qs = paper(spec, set);
+      const total = totalMarks(qs);
+      const name = `${spec.id} set ${set}`;
+      expect(total, `${name} total`).toBeLessThanOrEqual(spec.marks);
+      // A-level questions are long, so the last few marks cannot always be filled.
+      expect(total, `${name} total`).toBeGreaterThanOrEqual(spec.marks - (spec.tier === 'Y12' || spec.tier === 'Y13' ? 6 : 2));
+      expect(new Set(qs.map((q) => q.key)).size).toBe(qs.length);
+      expect(qs.every((q) => q.calc === spec.calc && (spec.from ?? [spec.tier]).includes(q.tier)), name).toBe(true);
+      for (const [strand, share] of spec.shares) {
+        const got = totalMarks(qs.filter((q) => q.template.strand === strand));
+        expect(Math.abs(got - share * spec.marks), `${name} ${strand}: ${got}`).toBeLessThanOrEqual(6);
       }
-  });
-
-  it('are the same paper every time for a numbered set, so a teacher can set one', () => {
-    for (const spec of papers) {
-      const once = buildMock(TEMPLATES, spec, paperSeed(2)).map((q) => q.code);
-      expect(buildMock(TEMPLATES, spec, paperSeed(2)).map((q) => q.code)).toEqual(once);
-      expect(buildMock(TEMPLATES, spec, paperSeed(3)).map((q) => q.code)).not.toEqual(once);
     }
   });
 
-  it('run from easy to hard over the grades of the real exam, a section at a time on Statistics and Mechanics papers', () => {
+  it.each(each)('%s is the same paper every time for a numbered set, so a teacher can set one', (_, spec) => {
+    const once = paper(spec, 2).map((q) => q.code);
+    expect(buildMock(TEMPLATES, spec, paperSeed(2)).map((q) => q.code)).toEqual(once);
+    expect(paper(spec, 3).map((q) => q.code)).not.toEqual(once);
+  });
+
+  it('give every problem type a usual grade', () => {
     expect(TEMPLATES.filter((t) => !isSkill(t) && GRADE[t.id] === undefined).map((t) => t.id)).toEqual([]);
-    for (const spec of papers)
-      for (let set = 1; set <= PAPER_SETS; set++) {
-        const qs = buildMock(TEMPLATES, spec, paperSeed(set));
-        const name = `${spec.id} set ${set}`;
-        const sections = isALevel(spec.tier) ? spec.shares.map(([strand]) => qs.filter((q) => q.template.strand === strand)) : [qs];
-        expect(sections.flat().map((q) => q.code), `${name}: sections in order`).toEqual(qs.map((q) => q.code));
-        for (const part of sections) {
-          const d = part.map(difficulty);
-          expect(d, name).toEqual([...d].sort((a, b) => a - b));
-        }
-        const band = GRADE_BAND[spec.tier];
-        if (band) {
-          const d = qs.map(difficulty);
-          expect(Math.min(...d), `${name} opens in the band`).toBeGreaterThanOrEqual(band[0] - 0.5);
-          expect(Math.max(...d), `${name} ends in the band`).toBeLessThanOrEqual(band[1] + 0.5);
-          // Spread out: the hardest quarter of the questions are well above the easiest quarter.
-          const q = Math.floor(d.length / 4);
-          expect(d[d.length - q] - d[q - 1], `${name} spread`).toBeGreaterThanOrEqual((band[1] - band[0]) / 3);
-        }
+  });
+
+  it.each(each)('%s runs from easy to hard over the grades of the real exam, a section at a time on Statistics and Mechanics papers', (_, spec) => {
+    for (let set = 1; set <= PAPER_SETS; set++) {
+      const qs = paper(spec, set);
+      const name = `${spec.id} set ${set}`;
+      const sections = isALevel(spec.tier) ? spec.shares.map(([strand]) => qs.filter((q) => q.template.strand === strand)) : [qs];
+      expect(sections.flat().map((q) => q.code), `${name}: sections in order`).toEqual(qs.map((q) => q.code));
+      for (const part of sections) {
+        const d = part.map(difficulty);
+        expect(d, name).toEqual([...d].sort((a, b) => a - b));
       }
+      const band = GRADE_BAND[spec.tier];
+      if (band) {
+        const d = qs.map(difficulty);
+        expect(Math.min(...d), `${name} opens in the band`).toBeGreaterThanOrEqual(band[0] - 0.5);
+        expect(Math.max(...d), `${name} ends in the band`).toBeLessThanOrEqual(band[1] + 0.5);
+        // Spread out: the hardest quarter of the questions are well above the easiest quarter.
+        const q = Math.floor(d.length / 4);
+        expect(d[d.length - q] - d[q - 1], `${name} spread`).toBeGreaterThanOrEqual((band[1] - band[0]) / 3);
+      }
+    }
   });
 
   it('give A-level papers both Year 12 and Year 13 questions', () => {
     for (const spec of papers.filter((p) => p.from))
       for (let set = 1; set <= PAPER_SETS; set++) {
-        const tiers = new Set(buildMock(TEMPLATES, spec, paperSeed(set)).map((q) => q.tier));
+        const tiers = new Set(paper(spec, set).map((q) => q.tier));
         expect([...tiers].sort(), `${spec.id} set ${set}`).toEqual(['Y12', 'Y13']);
       }
   });
