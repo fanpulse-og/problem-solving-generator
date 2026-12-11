@@ -1,6 +1,7 @@
 import { buildQuestion, supportsCalc, totalMarks } from './generate';
 import { Rng, freshSeed } from './rng';
-import { LEVELS, isSkill, levelsFor, type Calc, type Question, type Strand, type Template, type Tier } from './types';
+import { GRADE_BAND, inPaperOrder, levelDifficulty } from './difficulty';
+import { isALevel, isSkill, levelsFor, type Calc, type Level, type Question, type Strand, type Template, type Tier } from './types';
 
 /** A mock paper: its length, and the share of the marks each strand gets. */
 export interface MockSpec {
@@ -29,29 +30,54 @@ const seedFrom = (rng: Rng) =>
 /**
  * A full paper: each strand is filled to its share of the marks with different
  * question types at a spread of levels, then the paper is topped up to the
- * exact total where a question of the right size exists. Easier questions first.
+ * exact total where a question of the right size exists. Easier questions
+ * first, judged by the question type's usual grade (see difficulty.ts).
  */
 export function buildMock(all: Template[], spec: MockSpec, seed = freshSeed()): Question[] {
   const rng = new Rng(`mock:${spec.id}:${seed}`);
   const out: Question[] = [];
   const keys = new Set<string>();
   const used = new Set<string>();
+  const usedAt = new Set<string>();
   const from = spec.from ?? [spec.tier];
   // Each question is set at the first of the paper's tiers that its type offers.
   const tierOf = (t: Template) => from.find((x) => t.tiers.includes(x)) ?? spec.tier;
   const pools = spec.shares.map(([strand]) => all.filter((t) => t.strand === strand && from.some((x) => t.tiers.includes(x)) && supportsCalc(t, spec.calc) && !isSkill(t)));
 
-  /** One question from the pool worth at most `room` marks, preferring unused types and the given level. */
+  // Spread the paper over its grades, like an exam paper: count the marks set at each grade so far.
+  const band = GRADE_BAND[spec.tier];
+  const bin = (d: number) => Math.floor(band ? d - band[0] : d);
+  const filled = new Map<number, number>();
+  const load = (d: number) => filled.get(bin(d)) ?? 0;
+  const inBand = (d: number) => !band || (d >= band[0] && d <= band[1]);
+  /** A type's levels to try: those in the band, at the grades with the fewest marks so far first; else the nearest level. */
+  const levelsToTry = (t: Template, turn: number): { level: Level; fits: boolean }[] => {
+    const levels = levelsFor(t, tierOf(t));
+    const inside = levels.filter((l) => inBand(levelDifficulty(t.id, l)));
+    if (!inside.length) return [{ level: band && levelDifficulty(t.id, levels[0]) > band[1] ? levels[0] : levels[levels.length - 1], fits: false }];
+    const turned = [...inside.slice(turn % inside.length), ...inside.slice(0, turn % inside.length)];
+    return turned
+      .map((level, i) => ({ level, i }))
+      .sort((x, y) => load(levelDifficulty(t.id, x.level)) - load(levelDifficulty(t.id, y.level)) || x.i - y.i)
+      .map(({ level }) => ({ level, fits: true }));
+  };
+
+  /** One question from the pool worth at most `room` marks: unused types first, then the grades the paper is short of. */
   const add = (pool: Template[], room: number, turn: number): Question | null => {
-    const order = [...rng.shuffle(pool.filter((t) => !used.has(t.id))), ...rng.shuffle(pool.filter((t) => used.has(t.id)))];
-    for (const t of order.slice(0, 24)) {
+    const choices = rng.shuffle([...pool]).flatMap((t) => levelsToTry(t, turn).map((c, k) => ({ t, ...c, k })));
+    // A type used already comes last, and then at a level not used yet.
+    const rank = (c: (typeof choices)[number]) => (usedAt.has(`${c.t.id}:${c.level}`) ? 4 : used.has(c.t.id) ? 2 : 0) + (c.fits ? 0 : 1);
+    const order = choices
+      .map((c, i) => ({ c, i }))
+      .sort((a, b) => rank(a.c) - rank(b.c) || a.c.k - b.c.k || load(levelDifficulty(a.c.t.id, a.c.level)) - load(levelDifficulty(b.c.t.id, b.c.level)) || a.i - b.i);
+    for (const { c: { t, level } } of order.slice(0, 40)) {
       const tier = tierOf(t);
-      const levels = levelsFor(t, tier);
-      const level = levels[turn % levels.length];
       const q = buildQuestion(t, level, tier, spec.calc, seedFrom(rng));
       if (q.marks > room || keys.has(q.key)) continue;
       keys.add(q.key);
       used.add(t.id);
+      usedAt.add(`${t.id}:${level}`);
+      filled.set(bin(levelDifficulty(t.id, level)), load(levelDifficulty(t.id, level)) + q.marks);
       out.push(q);
       return q;
     }
@@ -68,8 +94,9 @@ export function buildMock(all: Template[], spec: MockSpec, seed = freshSeed()): 
   // Top up, or stop a mark or two short if nothing fits.
   for (let turn = 0; totalMarks(out) < spec.marks && turn < 120; turn++) add(pools[turn % pools.length], spec.marks - totalMarks(out), turn);
 
-  const level = (q: Question) => LEVELS.findIndex((l) => l.id === q.level);
-  return out.map((q, i) => ({ q, i })).sort((a, b) => level(a.q) - level(b.q) || a.q.marks - b.q.marks || a.i - b.i).map((x) => x.q);
+  // An A-level Statistics and Mechanics paper has a section for each, each running easy to hard.
+  if (isALevel(spec.tier) && spec.shares.length > 1) return spec.shares.flatMap(([strand]) => inPaperOrder(out.filter((q) => q.template.strand === strand)));
+  return inPaperOrder(out);
 }
 
 // ---------------------------------------------------------------- Practice papers

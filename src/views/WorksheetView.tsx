@@ -150,9 +150,10 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const timeAllowed = (minutes: number) => [Math.floor(minutes / 60) ? plural(Math.floor(minutes / 60), 'hour') : '', minutes % 60 ? plural(minutes % 60, 'minute') : ''].filter(Boolean).join(' ');
 
 /**
- * Printable worksheet: an optional worked example, then the questions in stages,
- * no working space, and an answer sheet on a new page. In paper mode the
- * non-calculator questions come first, each section still in stages.
+ * Printable worksheet: an optional worked example, then the questions in stages
+ * (a timed mock paper: in the paper's own order), no working space, and an
+ * answer sheet on a new page. In paper mode the non-calculator questions come
+ * first, each section still in stages.
  */
 export function WorksheetView({ questions, example, title, sheet, onTitle, onSheet, onQuestions, onExampleTemplate, onNewExample, onBuild }: Props) {
   const measureQ = useRef<HTMLDivElement>(null);
@@ -161,12 +162,14 @@ export function WorksheetView({ questions, example, title, sheet, onTitle, onShe
   const [undo, setUndo] = useState<{ qs: Question[]; text: string; version?: string } | null>(null);
   const shownExample = sheet.example ? example : null;
 
-  // The order on the page, which also fixes the question numbers.
+  // The order on the page, which also fixes the question numbers. A timed mock
+  // paper keeps its own order (easy to hard over the whole paper), not stages.
   const sections: PageSection[] = (sheet.paper ? PAPER : [{ calc: null } as Section])
-    .map((sec) => ({
-      ...sec,
-      stages: LEVELS.map((l) => ({ level: l, qs: questions.filter((q) => q.level === l.id && (sec.calc === null || q.calc === sec.calc)) })).filter((s) => s.qs.length > 0),
-    }))
+    .map((sec) => {
+      const qs = questions.filter((q) => sec.calc === null || q.calc === sec.calc);
+      const stages = sheet.time > 0 ? [{ level: LEVELS[0], qs }] : LEVELS.map((l) => ({ level: l, qs: qs.filter((q) => q.level === l.id) }));
+      return { ...sec, stages: stages.filter((s) => s.qs.length > 0) };
+    })
     .filter((sec) => sec.stages.length > 0);
   const ordered = sections.flatMap((sec) => sec.stages.flatMap((s) => s.qs));
   const number = new Map(ordered.map((q, i) => [q.code, i + 1]));

@@ -3,7 +3,7 @@ import { totalMarks } from '../src/engine/generate';
 import { allPdfs, mockPdfs, pdfHref, topicPdfs, topicTarget } from '../src/engine/pdfPapers';
 import { TEMPLATES } from '../src/engine/registry';
 import { buildTopicPaper, minutesFor } from '../src/engine/topicPaper';
-import { LEVELS } from '../src/engine/types';
+import { difficulty } from '../src/engine/difficulty';
 
 describe('PDF papers', () => {
   it('have a file each, and a mark scheme beside it', () => {
@@ -23,7 +23,7 @@ describe('PDF papers', () => {
       expect(marks, p.slug).toBeLessThanOrEqual(topicTarget(p.tier) + 6);
       expect(new Set(qs.map((q) => q.key)).size, `${p.slug}: no repeated question`).toBe(qs.length);
       expect(qs.every((q) => q.template.subtopic === p.topic)).toBe(true);
-      const rank = qs.map((q) => LEVELS.findIndex((l) => l.id === q.level));
+      const rank = qs.map(difficulty);
       expect(rank, p.slug).toEqual([...rank].sort((a, b) => a - b));
     }
     const venn = topicPdfs('H').find((p) => p.topic === 'Venn diagrams')!;

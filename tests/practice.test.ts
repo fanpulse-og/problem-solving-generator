@@ -3,6 +3,8 @@ import { isCorrect, marking, readNumbers } from '../src/engine/practice';
 import { buildMock, PAPER_LEVELS, PAPER_SETS, paperSeed } from '../src/engine/mock';
 import { buildQuestion, generateSet, totalMarks } from '../src/engine/generate';
 import { TEMPLATES } from '../src/engine/registry';
+import { GRADE, GRADE_BAND, difficulty } from '../src/engine/difficulty';
+import { isALevel, isSkill } from '../src/engine/types';
 import { DEFAULT_OPTIONS } from '../src/state';
 
 describe('practice marking', () => {
@@ -86,6 +88,30 @@ describe('practice papers', () => {
       expect(buildMock(TEMPLATES, spec, paperSeed(2)).map((q) => q.code)).toEqual(once);
       expect(buildMock(TEMPLATES, spec, paperSeed(3)).map((q) => q.code)).not.toEqual(once);
     }
+  });
+
+  it('run from easy to hard over the grades of the real exam, a section at a time on Statistics and Mechanics papers', () => {
+    expect(TEMPLATES.filter((t) => !isSkill(t) && GRADE[t.id] === undefined).map((t) => t.id)).toEqual([]);
+    for (const spec of papers)
+      for (let set = 1; set <= PAPER_SETS; set++) {
+        const qs = buildMock(TEMPLATES, spec, paperSeed(set));
+        const name = `${spec.id} set ${set}`;
+        const sections = isALevel(spec.tier) ? spec.shares.map(([strand]) => qs.filter((q) => q.template.strand === strand)) : [qs];
+        expect(sections.flat().map((q) => q.code), `${name}: sections in order`).toEqual(qs.map((q) => q.code));
+        for (const part of sections) {
+          const d = part.map(difficulty);
+          expect(d, name).toEqual([...d].sort((a, b) => a - b));
+        }
+        const band = GRADE_BAND[spec.tier];
+        if (band) {
+          const d = qs.map(difficulty);
+          expect(Math.min(...d), `${name} opens in the band`).toBeGreaterThanOrEqual(band[0] - 0.5);
+          expect(Math.max(...d), `${name} ends in the band`).toBeLessThanOrEqual(band[1] + 0.5);
+          // Spread out: the hardest quarter of the questions are well above the easiest quarter.
+          const q = Math.floor(d.length / 4);
+          expect(d[d.length - q] - d[q - 1], `${name} spread`).toBeGreaterThanOrEqual((band[1] - band[0]) / 3);
+        }
+      }
   });
 
   it('give A-level papers both Year 12 and Year 13 questions', () => {

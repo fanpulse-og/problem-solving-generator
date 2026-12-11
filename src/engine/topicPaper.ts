@@ -1,6 +1,7 @@
 import { buildQuestion, supportsCalc, totalMarks } from './generate';
 import { Rng } from './rng';
-import { LEVELS, levelsFor, type Level, type Question, type Strand, type Template, type Tier } from './types';
+import { inPaperOrder } from './difficulty';
+import { levelsFor, type Level, type Question, type Strand, type Template, type Tier } from './types';
 
 const seedFrom = (rng: Rng) =>
   Math.floor(rng.next() * 36 ** 6)
@@ -56,8 +57,7 @@ export function buildTopicPaper(all: Template[], tier: Tier, strand: Strand, top
   const top = [...pools].reverse().filter((p) => p.level !== 'skill');
   for (let turn = 0; totalMarks(out) < target && turn < 30 && top.length; turn++) next(top[turn % top.length], turn, cap);
 
-  const rank = (q: Question) => LEVELS.findIndex((l) => l.id === q.level);
-  return out.map((q, i) => ({ q, i })).sort((a, b) => rank(a.q) - rank(b.q) || a.i - b.i).map((x) => x.q);
+  return inPaperOrder(out);
 }
 
 /** Time for a paper of this many marks, at the pace of the real exams, to the nearest 5 minutes. */
