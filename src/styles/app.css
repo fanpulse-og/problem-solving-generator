@@ -3292,6 +3292,127 @@ dialog.report-dialog::backdrop {
     font-size: 0.88rem;
   }
 
+  /* Back / close, above practice, worksheets and presenting. */
+  .exitbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: 900px;
+    margin: 0.75rem auto -0.25rem;
+    padding: 0 1rem;
+  }
+  .exit-worksheet {
+    max-width: 1100px;
+  }
+  .exit-board {
+    max-width: 1200px;
+  }
+  .exitbar button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-soft);
+    font-weight: 600;
+  }
+  .exitbar button:hover:not(:disabled) {
+    border-color: #d6d0c4;
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .exitbar .exit-x {
+    padding: 0.4rem;
+    border-radius: 999px;
+  }
+
+  /* Papers: online or PDF. */
+  .mode-switch {
+    display: inline-flex;
+    gap: 0.25rem;
+    margin-top: 1rem;
+    padding: 0.25rem;
+    border-radius: 14px;
+    background: #ece6da;
+  }
+  .mode-switch button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 1rem;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink-soft);
+    font-weight: 700;
+  }
+  .mode-switch button.on {
+    background: var(--surface);
+    color: var(--navy);
+    box-shadow: 0 1px 3px rgba(23, 32, 51, 0.12);
+  }
+  .pdf-set .paper-row {
+    flex-wrap: wrap;
+  }
+  .pdf-set .paper-info {
+    flex: 1 1 100%;
+  }
+  .pdf-intro {
+    margin: 0.75rem 0 0;
+    color: var(--ink-soft);
+  }
+  .pdf-h {
+    margin: 1.75rem 0 0;
+    color: var(--navy);
+    font-size: 1.3rem;
+  }
+  .pdf-strand {
+    margin-top: 1rem;
+    padding: 0.8rem 1.1rem 0.3rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: var(--soft-shadow);
+  }
+  .pdf-strand h3 {
+    margin: 0 0 0.2rem;
+    font-size: 1.05rem;
+  }
+  .pdf-topics {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    column-gap: 2rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  @media (max-width: 520px) {
+    .pdf-topics {
+      grid-template-columns: 1fr;
+    }
+    .paper-row {
+      flex-wrap: wrap;
+    }
+  }
+  .paper-actions a.button-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .paper-actions a.button-link.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  .paper-actions a.button-link.primary:hover {
+    background: var(--accent-dark);
+  }
+
   /* Practice: the set's name and a countdown for papers. */
   .practice-head {
     display: flex;

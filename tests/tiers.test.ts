@@ -118,7 +118,10 @@ describe('renamed sub-topics', () => {
   it('old links with a split sub-topic still filter to the same questions', () => {
     const o = readHash('#/build?tier=H&strands=Probability&topics=Tree diagrams %26 Venn diagrams');
     expect(o.options.subtopics).toEqual(['Tree diagrams', 'Venn diagrams']);
-    expect(eligibleTemplates(TEMPLATES, o.options).map((t) => t.id).sort()).toEqual(['prob-tree-diagram', 'prob-venn-diagram']);
+    // Every template in the two sub-topics (more have been added since the split), and only those.
+    const got = eligibleTemplates(TEMPLATES, o.options);
+    expect(got.map((t) => t.id)).toEqual(expect.arrayContaining(['prob-tree-diagram', 'prob-venn-diagram']));
+    expect(new Set(got.map((t) => t.subtopic))).toEqual(new Set(['Tree diagrams', 'Venn diagrams']));
   });
 });
 

@@ -7,5 +7,5 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   build: { chunkSizeWarningLimit: 800 },
-  test: { globals: true, environment: 'node', testTimeout: 120000 },
+  test: { globals: true, environment: 'node', testTimeout: 120000, exclude: ['**/node_modules/**', '**/dist/**', '.claude/**'] },
 });

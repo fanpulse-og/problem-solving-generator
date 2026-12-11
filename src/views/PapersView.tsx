@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { PAPER_LEVELS, PAPER_SETS, paperLevel, paperTitle, type MockSpec } from '../engine/mock';
-import type { Tier } from '../engine/types';
+import { PDF_SETS, mockPdfs, pdfHref, topicPdfs, type PdfInfo, type PdfPaper } from '../engine/pdfPapers';
+import { STRANDS, type Strand, type Tier } from '../engine/types';
 import type { Progress } from '../progress';
 import { Icon } from '../components/Icon';
 import { LevelTabs } from '../components/LevelTabs';
@@ -46,6 +48,110 @@ function PaperRow({ spec, title, best, onOpen }: { spec: MockSpec; title: string
   );
 }
 
+/** Marks, time and pages of each PDF, written when the site is built; null until loaded or if missing. */
+function usePdfInfo(): Record<string, PdfInfo> | null {
+  const [info, setInfo] = useState<Record<string, PdfInfo> | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch('pdf/index.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => live && setInfo(j))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  return info;
+}
+
+function PdfLinks({ p }: { p: PdfPaper }) {
+  return (
+    <div className="paper-actions">
+      <a className="button-link primary" href={pdfHref(p, 'paper')} target="_blank" rel="noopener" aria-label={`Paper (PDF): ${p.title}`}>
+        <Icon name="download" size={16} /> Paper
+      </a>
+      <a className="button-link" href={pdfHref(p, 'mark-scheme')} target="_blank" rel="noopener" aria-label={`Mark scheme (PDF): ${p.title}`}>
+        <Icon name="download" size={16} /> Mark scheme
+      </a>
+    </div>
+  );
+}
+
+function PdfMeta({ i, calc }: { i?: PdfInfo; calc?: 'calc' | 'non-calc' }) {
+  const c = calc ?? i?.calc;
+  return (
+    <span className="paper-meta">
+      {c && (
+        <span className={`calc-badge ${c}`}>
+          <Icon name={c === 'calc' ? 'calc' : 'nocalc'} size={14} />
+          {c === 'calc' ? 'Calculator' : 'No calculator'}
+        </span>
+      )}
+      {i && <span>{i.marks} marks</span>}
+      {i && (
+        <span>
+          <Icon name="clock" size={14} /> {duration(i.minutes)}
+        </span>
+      )}
+      {i && <span>{i.pages} pages</span>}
+    </span>
+  );
+}
+
+/** Ready-made PDFs for the level: full papers in lettered sets, and a paper on each topic. */
+function PdfPapers({ tier }: { tier: Tier }) {
+  const info = usePdfInfo();
+  const mocks = mockPdfs(tier);
+  const topics = topicPdfs(tier);
+  const strands = STRANDS.filter((s) => topics.some((t) => t.strand === s));
+  return (
+    <>
+      <p className="pdf-intro">Ready to print or save: every paper comes with a separate mark scheme. The questions are fixed, so a class can all sit the same one.</p>
+      <h2 className="pdf-h">Full papers</h2>
+      <div className="set-grid">
+        {PDF_SETS[tier].map((set) => (
+          <section key={set} className="set-card pdf-set" aria-labelledby={`pdf-set-${set}`}>
+            <h2 id={`pdf-set-${set}`}>Set {set}</h2>
+            <ul>
+              {mocks
+                .filter((p) => p.set === set)
+                .map((p) => (
+                  <li key={p.slug} className="paper-row">
+                    <div className="paper-info">
+                      <strong>{p.spec!.label}</strong>
+                      <PdfMeta i={info?.[p.slug]} calc={p.spec!.calc === 'calc' ? 'calc' : 'non-calc'} />
+                    </div>
+                    <PdfLinks p={p} />
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <h2 className="pdf-h">Topic papers</h2>
+      <p className="pdf-intro">About {tier === 'Y12' || tier === 'Y13' ? 40 : 30} marks on one topic, from short warm-up questions to harder problems. A calculator is allowed.</p>
+      {strands.map((s: Strand) => (
+        <section key={s} className="pdf-strand" aria-labelledby={`pdf-${s}`}>
+          <h3 id={`pdf-${s}`}>{s}</h3>
+          <ul className="pdf-topics">
+            {topics
+              .filter((t) => t.strand === s)
+              .map((p) => (
+                <li key={p.slug} className="paper-row">
+                  <div className="paper-info">
+                    <strong>{p.topic}</strong>
+                    <PdfMeta i={info?.[p.slug]} />
+                  </div>
+                  <PdfLinks p={p} />
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
 /**
  * Full practice papers for each level, in the format of the real exam. The
  * numbered sets never change, so a teacher can set "Set 2, Paper 1" and every
@@ -53,6 +159,7 @@ function PaperRow({ spec, title, best, onOpen }: { spec: MockSpec; title: string
  */
 export function PapersView({ tier, progress, onLevel, onOpen }: Props) {
   const level = paperLevel(tier);
+  const [mode, setMode] = useState<'online' | 'pdf'>('online');
   // The best score on each paper sat online, by title.
   const best = new Map<string, number>();
   for (const s of progress.sessions) {
@@ -65,10 +172,23 @@ export function PapersView({ tier, progress, onLevel, onOpen }: Props) {
         <h1>
           <Icon name="papers" size={28} /> Practice papers
         </h1>
-        <p>Full-length papers in the exam format, with a mark scheme. Sit one online with a timer, or print it. Each numbered set stays the same, so your teacher can set “Set 2, Paper 1” and everyone gets the same paper.</p>
+        <p>Papers in the exam format, with mark schemes. Sit one online with a timer, or download a ready-made PDF to print.</p>
       </header>
       <LevelTabs tier={level.tier} levels={PAPER_LEVELS.map((l) => ({ tier: l.tier, label: SHORT[l.tier] }))} onLevel={onLevel} />
       <p className="papers-exam">{level.exam}</p>
+      <div className="mode-switch" role="tablist" aria-label="Paper format">
+        <button type="button" role="tab" aria-selected={mode === 'online'} className={mode === 'online' ? 'on' : ''} onClick={() => setMode('online')}>
+          <Icon name="play" size={16} /> Online papers
+        </button>
+        <button type="button" role="tab" aria-selected={mode === 'pdf'} className={mode === 'pdf' ? 'on' : ''} onClick={() => setMode('pdf')}>
+          <Icon name="download" size={16} /> PDF papers
+        </button>
+      </div>
+      {mode === 'pdf' ? (
+        <PdfPapers tier={level.tier} />
+      ) : (
+      <>
+      <p className="pdf-intro">Each numbered set stays the same, so your teacher can set “Set 2, Paper 1” and everyone gets the same paper.</p>
       <div className="set-grid">
         {Array.from({ length: PAPER_SETS }, (_, i) => i + 1).map((set) => (
           <section key={set} className="set-card" aria-labelledby={`set-${set}`}>
@@ -93,6 +213,8 @@ export function PapersView({ tier, progress, onLevel, onOpen }: Props) {
           </ul>
         </section>
       </div>
+      </>
+      )}
     </div>
   );
 }

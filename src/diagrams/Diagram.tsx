@@ -25,6 +25,8 @@ export function Diagram({ spec }: { spec: DiagramSpec }) {
       <Tree spec={spec} />
     ) : spec.type === 'venn' ? (
       <Venn spec={spec} />
+    ) : spec.type === 'venn3' ? (
+      <Venn3 spec={spec} />
     ) : spec.type === 'pie' ? (
       <Pie spec={spec} />
     ) : (
@@ -375,7 +377,7 @@ function Histogram({ spec }: { spec: Extract<DiagramSpec, { type: 'histogram' }>
   const right = Wd - 15;
   const x0 = spec.classes[0][0];
   const x1 = spec.classes[spec.classes.length - 1][1];
-  const maxD = Math.max(...spec.densities.map((d) => d ?? 0));
+  const maxD = Math.max(spec.yMax ?? 0, ...spec.densities.map((d) => d ?? 0));
   // A "nice" step for the frequency-density axis.
   const steps = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50];
   const candidates = spec.gridStep ? [1, 2, 4, 5, 10, 20].map((m) => +(m * spec.gridStep!).toFixed(6)) : steps;
@@ -681,6 +683,45 @@ function Venn({ spec }: { spec: Extract<DiagramSpec, { type: 'venn' }> }) {
       {block((ca[0] + cb[0]) / 2, ca[1], spec.regions.both, 'ab')}
       {block(cb[0] + 34, cb[1], spec.regions.b, 'b')}
       {block(Wd - 40, Hd - 26, spec.regions.neither, 'n')}
+    </svg>
+  );
+}
+
+function Venn3({ spec }: { spec: Extract<DiagramSpec, { type: 'venn3' }> }) {
+  const Wd = 380;
+  const Hd = 300;
+  const r = 78;
+  const ca: [number, number] = [148, 112];
+  const cb: [number, number] = [232, 112];
+  const cc: [number, number] = [190, 184];
+  const at = (x: number, y: number, s: string, key: string) => <MathSvgText key={key} x={x} y={y + 5} text={s} />;
+  const R = spec.regions;
+  return (
+    <svg viewBox={`0 0 ${Wd} ${Hd}`} role="img" aria-label="Venn diagram with three sets">
+      <rect x={6} y={6} width={Wd - 12} height={Hd - 12} className="dshape" />
+      <text x={16} y={26} className="dlabel" fontStyle="italic">
+        ξ
+      </text>
+      <circle cx={ca[0]} cy={ca[1]} r={r} className="dshape" />
+      <circle cx={cb[0]} cy={cb[1]} r={r} className="dshape" />
+      <circle cx={cc[0]} cy={cc[1]} r={r} className="dshape" />
+      <text x={ca[0] - r * 0.72} y={ca[1] - r * 0.76} textAnchor="end" className="dlabel">
+        {spec.sets[0]}
+      </text>
+      <text x={cb[0] + r * 0.72} y={cb[1] - r * 0.76} className="dlabel">
+        {spec.sets[1]}
+      </text>
+      <text x={cc[0] + r * 0.8} y={cc[1] + r * 0.82} className="dlabel">
+        {spec.sets[2]}
+      </text>
+      {at(ca[0] - 36, ca[1] - 18, R.a, 'a')}
+      {at(cb[0] + 36, cb[1] - 18, R.b, 'b')}
+      {at(cc[0], cc[1] + 42, R.c, 'c')}
+      {at((ca[0] + cb[0]) / 2, ca[1] - 36, R.ab, 'ab')}
+      {at(ca[0] - 10, ca[1] + 52, R.ac, 'ac')}
+      {at(cb[0] + 10, cb[1] + 52, R.bc, 'bc')}
+      {at(cc[0], ca[1] + 22, R.abc, 'abc')}
+      {at(Wd - 36, Hd - 22, R.none, 'none')}
     </svg>
   );
 }

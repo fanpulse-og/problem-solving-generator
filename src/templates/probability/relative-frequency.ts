@@ -98,7 +98,7 @@ export default defineTemplate<V>({
         stem: [text(`${a} rolls an ordinary six-sided dice ${v.rolls} times.`), text(`The dice lands on 6 a total of ${v.sixes} times.`)],
         parts: [
           part('a', 2, text('Do you think the dice is fair?'), text('You must give a reason for your answer.')),
-          part('b', 1, text(`${b} rolls the same dice ${v.small[0]} times and gets ${v.small[1]} sixes.`), text(`Whose results give the better estimate of the probability of getting a 6? Give a reason.`)),
+          part('b', 1, text(`${b} rolls the same dice ${v.small[0]} times and gets ${v.small[1]} ${v.small[1] === 1 ? "six" : "sixes"}.`), text(`Whose results give the better estimate of the probability of getting a 6? Give a reason.`)),
         ],
       };
     }

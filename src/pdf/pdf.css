@@ -1,0 +1,464 @@
+/* PDF papers and mark schemes (scripts/build-pdfs.tsx), printed by Chrome on A4.
+   The @page rules (frame, margins, page numbers) are added per document by the script. */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  color: #000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+body {
+  --sansf: 'Myriad Pro', 'Segoe UI', Arial, 'Liberation Sans', Helvetica, sans-serif;
+  --times: 'STIX Two Text', 'Times New Roman', Times, serif;
+  font-family: var(--sansf);
+  font-size: 11pt;
+}
+
+/* ---------- Cover ---------- */
+.ecover {
+  display: flex;
+  flex-direction: column;
+  height: 266mm;
+  overflow: hidden;
+  break-after: page;
+  padding: 0 12mm;
+}
+.ebox {
+  margin-top: 2mm;
+  padding: 2.5mm 4mm 4mm;
+  border: 0.9mm solid #8c8c8c;
+}
+.echeck {
+  margin: 0 0 2mm;
+  text-align: center;
+  font-size: 9pt;
+  font-weight: 700;
+}
+.rbox {
+  border: 0.6mm solid #6e6e6e;
+  border-radius: 2.5mm;
+}
+.names {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  height: 12mm;
+  font-size: 9.5pt;
+}
+.names div {
+  padding: 1.2mm 3mm;
+}
+.names div + div {
+  border-left: 0.6mm solid #6e6e6e;
+}
+.erow {
+  display: flex;
+  align-items: flex-end;
+  gap: 4mm;
+  margin-top: 2.5mm;
+}
+.eboard {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 0 0 1mm 2mm;
+  font-size: 12pt;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.numbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 10.5pt;
+}
+.numbox span {
+  margin-bottom: 1mm;
+}
+.cells {
+  display: flex;
+  border: 0.6mm solid #6e6e6e;
+  border-radius: 1.5mm;
+}
+.cells i {
+  width: 8mm;
+  height: 10mm;
+}
+.cells i + i {
+  border-left: 0.6mm solid #6e6e6e;
+}
+.ref-row {
+  align-items: stretch;
+  margin-top: 2.5mm;
+}
+.etime {
+  flex: 1;
+  align-self: flex-end;
+  margin: 0;
+  padding: 0 0 2mm 2mm;
+  font-size: 12pt;
+}
+.etime strong {
+  margin-right: 2mm;
+}
+.eref {
+  display: flex;
+  align-items: stretch;
+  border: 0.6mm solid #6e6e6e;
+  border-bottom: 0;
+  border-radius: 2mm 2mm 0 0;
+  overflow: hidden;
+}
+.eref span {
+  display: flex;
+  align-items: center;
+  padding: 1mm 3mm;
+  font-size: 10.5pt;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.eref strong {
+  display: flex;
+  align-items: center;
+  padding: 1mm 6mm;
+  background: #4d4d4d;
+  color: #fff;
+  font-size: 20pt;
+  letter-spacing: 0.02em;
+}
+.subject {
+  min-height: 30mm;
+  padding: 3mm 5mm 3mm;
+  border-top-right-radius: 0;
+}
+.subject h1 {
+  margin: 0;
+  font-size: 24pt;
+  line-height: 1.15;
+}
+.subject p {
+  margin: 1.5mm 0 0;
+  font-size: 15pt;
+  font-weight: 700;
+}
+.subject .extra {
+  margin-top: 3mm;
+  font-size: 11pt;
+  font-weight: 400;
+  color: #333;
+}
+.must-row {
+  align-items: stretch;
+  margin-top: 3mm;
+}
+.must {
+  flex: 1;
+  padding: 2mm 3mm;
+  font-size: 11pt;
+  line-height: 1.3;
+}
+.totalm {
+  width: 30mm;
+  padding: 1.5mm 2.5mm;
+  font-size: 9.5pt;
+}
+.eguide {
+  position: relative;
+  margin-top: 0;
+  font-size: 10.5pt;
+  line-height: 1.25;
+}
+.eguide h2 {
+  margin: 2.5mm 0 0.8mm;
+  font-size: 13pt;
+  font-weight: 700;
+}
+.eguide ul {
+  margin: 0;
+  padding: 0 0 0 6mm;
+  list-style: none;
+}
+.eguide li {
+  position: relative;
+  max-width: 140mm;
+  margin-bottom: 0.4mm;
+}
+.eguide li::before {
+  content: '';
+  position: absolute;
+  left: -5.5mm;
+  top: 1.4mm;
+  width: 2.6mm;
+  height: 2.6mm;
+  border-radius: 50%;
+  background: #000;
+}
+.calc-icon {
+  position: absolute;
+  right: 2mm;
+  top: 14mm;
+  width: 15mm;
+}
+.efoot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: auto;
+}
+.ecode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6mm;
+  max-width: 130mm;
+  padding: 1.5mm 3mm;
+  border: 0.3mm dotted #555;
+  font-size: 7pt;
+  color: #333;
+}
+.ecode strong {
+  font-size: 13pt;
+  color: #000;
+}
+.turn {
+  margin: 0;
+  font-size: 12pt;
+  font-weight: 700;
+  font-style: italic;
+}
+
+/* ---------- Questions ---------- */
+.questions {
+  font-family: var(--times);
+  font-size: 12pt;
+  line-height: 1.42;
+}
+.answer-all {
+  margin: 2mm 0 7mm;
+  text-align: center;
+  font-weight: 700;
+}
+.answer-all p {
+  margin: 0 0 3.5mm;
+}
+.pq {
+  display: flex;
+  gap: 3mm;
+  padding-top: 5mm;
+  margin-bottom: 1mm;
+  border-bottom: 0.4mm solid #8c8c8c;
+  break-inside: avoid;
+}
+.answer-all + .pq {
+  padding-top: 0;
+}
+.pq-num {
+  flex: none;
+  width: 7mm;
+  font-weight: 700;
+}
+.pq-body {
+  flex: 1;
+  min-width: 0;
+}
+.pq .qline {
+  margin: 0 0 2.5mm;
+}
+.pp {
+  display: flex;
+  gap: 1mm;
+  margin-top: 3mm;
+}
+.pp.single {
+  display: block;
+}
+.pp-label {
+  flex: none;
+  min-width: 8mm;
+  font-weight: 700;
+}
+.pp-label.sub {
+  min-width: 7mm;
+  font-weight: 400;
+}
+.pp-body {
+  flex: 1;
+  min-width: 0;
+}
+.work {
+  width: 100%;
+}
+.lines {
+  margin: 2mm 0 0;
+}
+.lines span {
+  display: block;
+  height: 9mm;
+  border-bottom: 0.35mm dotted #000;
+}
+.ans-line {
+  width: 58mm;
+  height: 1mm;
+  margin-left: auto;
+  border-bottom: 0.35mm dotted #000;
+}
+.pp-marks {
+  margin: 2mm 0 0;
+  text-align: right;
+  font-weight: 700;
+}
+.pq-total {
+  margin: 3mm 6mm 1mm 0;
+  text-align: right;
+  font-weight: 700;
+}
+.paper-end {
+  margin: 6mm 0 0;
+  text-align: right;
+  font-weight: 700;
+}
+.blank-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 236mm;
+  break-before: page;
+  font-family: var(--times);
+  font-size: 13pt;
+  font-weight: 700;
+}
+.pq .diagram {
+  max-width: 105mm;
+}
+.pq .qtable-wrap {
+  overflow: visible;
+}
+.pq .katex,
+.ms .katex {
+  font-size: 1.04em;
+}
+
+/* ---------- Mark scheme (landscape) ---------- */
+.ms-front {
+  break-after: page;
+}
+.ms-title {
+  padding: 6mm 8mm;
+  border: 0.6mm solid #6e6e6e;
+}
+.ms-brand {
+  margin: 0;
+  font-size: 11pt;
+  font-weight: 700;
+  color: #444;
+}
+.ms-title h1 {
+  margin: 1mm 0 2mm;
+  font-size: 26pt;
+}
+.ms-paper {
+  margin: 0;
+  font-size: 13pt;
+  font-weight: 700;
+}
+.ms-ref {
+  margin: 2mm 0 0;
+  font-size: 10.5pt;
+  color: #333;
+}
+.ms-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+  margin-top: 6mm;
+}
+.ms-guide h2 {
+  margin: 0 0 2mm;
+  font-size: 12pt;
+}
+.ms-guide ul {
+  margin: 0;
+  padding-left: 5mm;
+  font-size: 10pt;
+  line-height: 1.4;
+}
+.ms-guide li {
+  margin-bottom: 1.5mm;
+}
+.ms-foot {
+  margin: 5mm 0 0;
+  font-size: 8pt;
+  color: #555;
+}
+.abbr {
+  border: 0.3mm solid #333;
+  background: #d9d9d9;
+  font-size: 9.5pt;
+}
+.abbr-h {
+  margin: 0;
+  padding: 2mm 3mm;
+  border-bottom: 0.3mm solid #333;
+  font-weight: 700;
+}
+.abbr dl {
+  margin: 0;
+  padding: 2mm 3mm;
+}
+.abbr dl div {
+  display: grid;
+  grid-template-columns: 12mm 1fr;
+  margin-bottom: 1.1mm;
+}
+.abbr dt {
+  font-weight: 700;
+}
+.abbr dd {
+  margin: 0;
+}
+table.ms {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--times);
+  font-size: 11pt;
+  line-height: 1.3;
+}
+table.ms thead {
+  display: table-header-group;
+}
+table.ms th {
+  padding: 0.6mm 2mm;
+  border: 0.3mm solid #333;
+  background: #bfbfbf;
+  font-weight: 700;
+  text-align: center;
+}
+table.ms tr.ms-paperrow th {
+  background: #a6a6a6;
+  text-align: left;
+}
+table.ms td {
+  padding: 1.4mm 2mm 2mm;
+  border-left: 0.3mm solid #333;
+  border-right: 0.3mm solid #333;
+  vertical-align: top;
+}
+table.ms tbody.ms-part {
+  break-inside: avoid;
+  border-top: 0.3mm solid #333;
+  border-bottom: 0.3mm solid #333;
+}
+.ms .c-q {
+  width: 22mm;
+}
+.ms .c-a {
+  width: 42mm;
+  text-align: center;
+}
+.ms .c-m {
+  width: 14mm;
+  text-align: center;
+}
+.ms .c-n {
+  width: 70mm;
+}

@@ -27,6 +27,11 @@ const PracticeView = lazy(() => import('./views/PracticeView').then((m) => ({ de
 const TopicsView = lazy(() => import('./views/TopicsView').then((m) => ({ default: m.TopicsView })));
 const PapersView = lazy(() => import('./views/PapersView').then((m) => ({ default: m.PapersView })));
 
+/** Views that fill the page, with a Back / close bar to leave them. */
+const FOCUS_VIEWS: View[] = ['practice', 'worksheet', 'board'];
+/** What the Back button calls the place it goes back to. */
+const PLACE: Record<View, string> = { home: 'Home', topics: 'Topics', papers: 'Papers', build: 'Build a set', bank: 'Question bank', board: 'Present', worksheet: 'Worksheet', practice: 'Practise' };
+
 /** Views that work on the current set: the teacher's tools. */
 const SET_VIEWS: View[] = ['build', 'bank', 'board', 'worksheet'];
 
@@ -284,7 +289,10 @@ export default function App() {
     remove: (id: string) => persist(saved.filter((s) => s.id !== id)),
   };
 
+  // Practising, a worksheet and presenting take over the page: remember where they were opened from, to go back.
+  const [from, setFrom] = useState<View>('home');
   const go = (v: View) => {
+    if (FOCUS_VIEWS.includes(v) && !FOCUS_VIEWS.includes(view)) setFrom(view);
     setView(v);
     window.scrollTo(0, 0);
   };
@@ -397,6 +405,16 @@ export default function App() {
         </nav>
       )}
       <main id="main">
+        {FOCUS_VIEWS.includes(view) && (
+          <div className={`exitbar no-print exit-${view}`}>
+            <button type="button" className="exit-back" onClick={() => go(from)}>
+              <Icon name="back" size={18} /> Back to {PLACE[from]}
+            </button>
+            <button type="button" className="exit-x" aria-label={`Close and go back to ${PLACE[from]}`} title="Close" onClick={() => go(from)}>
+              <Icon name="close" size={20} />
+            </button>
+          </div>
+        )}
         {view === 'home' && (
           <HomeView
             tier={options.tier}
@@ -442,11 +460,11 @@ export default function App() {
             clear={clear}
             onPresent={(i) => {
               setIndex(i);
-              setView('board');
+              go('board');
             }}
           />
         )}
-        {view === 'bank' && <BankView tier={options.tier} count={questions.length} clear={clear} onAdd={(q) => setQuestions((qs) => [...qs, q])} onOpen={(v) => { setView(v); window.scrollTo(0, 0); }} />}
+        {view === 'bank' && <BankView tier={options.tier} count={questions.length} clear={clear} onAdd={(q) => setQuestions((qs) => [...qs, q])} onOpen={go} />}
         {view === 'board' && <BoardView questions={questions} index={index} onIndex={setIndex} onRegenerate={regen} onBuild={() => setView('build')} />}
         {view === 'worksheet' && (
           <WorksheetView

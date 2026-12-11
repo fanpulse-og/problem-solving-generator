@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # The PDF papers and mark schemes, printed by the runner's Chrome into dist/pdf/.
+      - run: npm run pdfs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

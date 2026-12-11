@@ -136,6 +136,8 @@ export type DiagramSpec =
       gridStep?: number;
       /** Leave the frequency-density axis unnumbered (scale must be deduced). */
       hideScale?: boolean;
+      /** Make the frequency-density axis reach at least this high, so bars still to be drawn fit. */
+      yMax?: number;
       notAccurate?: boolean;
     }
   | {
@@ -196,6 +198,13 @@ export type DiagramSpec =
       type: 'venn';
       sets: [string, string];
       regions: { a: string; both: string; b: string; neither: string };
+      notAccurate?: boolean;
+    }
+  | {
+      /** Three-set Venn diagram (A top left, B top right, C below); '' leaves a region empty. */
+      type: 'venn3';
+      sets: [string, string, string];
+      regions: { a: string; b: string; c: string; ab: string; ac: string; bc: string; abc: string; none: string };
       notAccurate?: boolean;
     };
 

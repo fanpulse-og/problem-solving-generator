@@ -5,3 +5,4 @@ dist
 :reference/
 reference/
 .samples.jsonl
+.pdf-build

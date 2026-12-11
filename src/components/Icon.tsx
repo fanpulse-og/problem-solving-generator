@@ -18,6 +18,9 @@ const PATHS = {
   flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   check: 'M4 12l5 5L20 6',
+  download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
+  back: 'M19 12H5M11 6l-6 6 6 6',
+  close: 'M6 6l12 12M18 6L6 18',
 } as const;
 
 export type IconName = keyof typeof PATHS;
