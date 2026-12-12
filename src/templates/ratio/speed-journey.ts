@@ -207,6 +207,21 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'KS3' || v.tier === 'H') return [];
+    if (v.level === 'foundational') {
+      const d = dist(v.speed, v.minutes).toNumber();
+      const h = Math.floor(v.minutes2 / 60);
+      const tenths = Math.round(((v.minutes2 / 60) % 1) * 100);
+      return [
+        { value: d / v.minutes, say: `That divides by the time in minutes. The speed is per hour, so change the time to hours first (${v.minutes} minutes = ${v.minutes} ÷ 60 hours).` },
+        ...(h > 0 && tenths > 0 && tenths < 60 ? [{ part: 1, value: `${h} hours ${tenths} minutes`, say: `${h}.${String(tenths).padStart(2, '0')} hours is not ${h} hours ${tenths} minutes: the part after the point is a fraction of an hour. Multiply it by 60 to get minutes.` }] : []),
+      ];
+    }
+    if (v.level === 'core') return [{ value: clock(v.start + v.minutes), say: `Remember the ${v.stop}-minute stop: add it to the journey time.` }];
+    const avg = (v.s1 + v.s2) / 2;
+    return [{ value: `${Number.isInteger(avg * 10) ? avg : Math.round(avg * 10) / 10} ${v.mode.speedUnit}`, say: 'The average speed is not the mean of the two speeds when the times are different. Work out the total distance and the total time, then divide.' }];
+  },
   check(v, answers) {
     if (v.tier === 'KS3' || v.tier === 'H') return otherCheck(v, answers);
     const p: string[] = [];

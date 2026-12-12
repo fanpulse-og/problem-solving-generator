@@ -177,6 +177,20 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level === 'stretch') return [];
+    const f = v.p / v.q;
+    if (v.level === 'foundational') {
+      return [
+        { value: (v.sides[2] * v.q) / v.p, say: 'The scale factor looks upside down. Compare a pair of matching sides: is the triangle you want bigger or smaller? Then check your answer is too.' },
+        ...(areaPart(v) ? [{ part: 1, value: `${f * v.areaSmall} cm²`, say: `Areas do not scale by the scale factor itself: they scale by the scale factor SQUARED. Multiply the area by (${v.p}/${v.q})².` }] : []),
+      ];
+    }
+    return [
+      { value: `${f * f * v.volSmall} cm³`, say: `That uses the area scale factor. Volumes scale by the length scale factor CUBED: find the length scale factor first (the square root of the area scale factor), then cube it.` },
+      { value: `${f ** 6 * v.volSmall} cm³`, say: `The area scale factor is the length scale factor squared, so square root it first to get the length scale factor (${v.p}/${v.q}), then cube that for volumes.` },
+    ];
+  },
   check(v, answers) {
     const p: string[] = [];
     if (v.level === 'stretch') {

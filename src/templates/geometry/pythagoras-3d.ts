@@ -126,6 +126,23 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level === 'stretch') return [];
+    if (v.level === 'core') {
+      const r = (x: number) => Number(roundFloatDp(x, 1));
+      return [
+        { value: r(deg(Math.atan(v.h / v.l))), say: 'The angle is between the slanting line and the BASE, so the adjacent side is the diagonal across the base, not one edge. Find that diagonal first with Pythagoras.' },
+        { value: r(deg(Math.atan(baseDiag(v) / v.h))), say: 'That is the other angle in the triangle. Check which side is opposite the angle you want: tan = opposite ÷ adjacent.' },
+      ];
+    }
+    const sq = 'That is the length squared. Remember to take the square root at the end.';
+    return [
+      { value: v.l * v.l + v.w * v.w, say: sq },
+      { value: Number(roundFloatSf(Math.sqrt(Math.abs(v.l * v.l - v.w * v.w)), 3)), say: 'To find the longest side (the hypotenuse), ADD the squares of the other two sides. You subtract only when finding a shorter side.' },
+      { part: 1, value: v.l * v.l + v.w * v.w + v.h * v.h, say: sq },
+      { part: 1, value: Number(roundFloatSf(Math.hypot(v.l, v.h), 3)), say: 'That goes along one face. The diagonal through the inside uses the base diagonal and the height: $\\sqrt{l^2 + w^2 + h^2}$.' },
+    ];
+  },
   check(v, answers) {
     const p: string[] = [];
     const near = (s: string, x: number, tol: number) => Math.abs(parseFloat(s) - x) <= tol;

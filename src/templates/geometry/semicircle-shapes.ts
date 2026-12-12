@@ -138,6 +138,13 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    return [
+      { part: 1, value: `${roundFloatDp(0.5 * PI * v.side ** 2, 1)} cm²`, say: `${v.side} cm is the diameter of the semicircle. The radius is half of it: ${v.side / 2} cm.` },
+      { part: 1, value: `${roundFloatDp(PI * (v.side / 2) ** 2, 1)} cm²`, say: 'That is the area of a whole circle. A semicircle is half of it.' },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return higherCheck(v, answers);
     const p: string[] = [];

@@ -195,6 +195,13 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier !== 'F' || v.level !== 'foundational') return [];
+    const s = fillSeconds(v).toInt();
+    const d = Math.round(((s / 60) % 1) * 100);
+    if (s < 60 || d === 0 || d >= 60 || !Number.isInteger((s / 60) * 100)) return [];
+    return [{ value: `${Math.floor(s / 60)} minutes ${d} seconds`, say: `${Math.floor(s / 60)}.${String(d).padStart(2, '0')} minutes is not ${Math.floor(s / 60)} minutes ${d} seconds: the part after the point is a fraction of a minute. Multiply it by 60 to get seconds.` }];
+  },
   check(v, answers) {
     if (v.tier !== 'F' && !(v.tier === 'H' && v.level === 'stretch')) return tierCheck(v, answers);
     const p: string[] = [];

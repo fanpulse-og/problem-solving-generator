@@ -177,6 +177,17 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier !== 'F' || v.level !== 'foundational') return [];
+    const hhmm = (t: number) => Math.floor(t / 60) * 100 + (t % 60);
+    const say = 'There are 60 minutes in an hour, not 100, so you cannot work with times like ordinary numbers. Count on from the start time to the next hour, then on to the end time.';
+    const out = [];
+    const d = hhmm(v.start + v.duration) - hhmm(v.start);
+    if (d % 100 >= 60) out.push({ value: `${Math.floor(d / 100)} hours ${d % 100} minutes`, say });
+    const s = hhmm(v.start2) + hhmm(v.duration);
+    if (s % 100 >= 60) out.push({ part: 1, value: `${Math.floor(s / 100)} ${s % 100}`, say: `${s % 100} minutes is more than an hour: 60 minutes make 1 hour. Add the hours and the minutes separately, then change every 60 minutes into an hour.` });
+    return out;
+  },
   check(v, answers) {
     if (v.tier === 'KS3' || v.tier === 'H') return checkOther(v, answers);
     const p: string[] = [];

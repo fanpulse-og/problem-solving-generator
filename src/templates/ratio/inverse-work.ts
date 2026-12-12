@@ -160,6 +160,18 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier !== 'F') return [];
+    const j = JOBS[v.ctx];
+    if (v.level === 'foundational') {
+      return [{ value: Math.round(v.t1.mul(v.n2).div(v.n1).toNumber() * 100) / 100, say: `With more ${j.who}, the job should take less time, not more. Find the time for one first (multiply by ${v.n1}), then share it between ${v.n2}.` }];
+    }
+    if (v.level === 'stretch') {
+      const exact = v.t1.mul(v.n1).div(v.limit).toNumber();
+      return [{ value: `${Math.floor(exact)} ${j.who}`, say: `With that many the job would not be finished in time. You need a whole number of ${j.who}, so round UP.` }];
+    }
+    return [];
+  },
   check(v, answers) {
     if (v.tier !== 'F') return alt(v).check(v, answers);
     const p: string[] = [];

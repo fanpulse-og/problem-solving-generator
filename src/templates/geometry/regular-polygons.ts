@@ -155,6 +155,21 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    const ext = 360 / v.n;
+    const int = 180 - ext;
+    const extSay = `That is the interior angle. The exterior angles of any polygon add up to 360°, so each exterior angle is 360° ÷ ${v.n}.`;
+    if (v.tier === 'H') return v.ratio ? [{ value: int, say: extSay }] : [];
+    if (v.level === 'foundational') {
+      return [
+        { value: int, say: extSay },
+        { part: 1, value: ext, say: 'That is the exterior angle. The interior and exterior angles make a straight line: interior = 180° − exterior.' },
+        { part: 1, value: 180 * (v.n - 2), say: `That is the total of all ${v.n} interior angles. Each one is that total ÷ ${v.n}.` },
+      ];
+    }
+    if (v.level === 'core') return [{ value: 360 / int, say: 'Divide 360° by the EXTERIOR angle, not the interior one. Find the exterior angle first: 180° − the interior angle.' }];
+    return [];
+  },
   check(v, answers) {
     if (v.tier === 'H') return checkH(v, answers.map((a) => a.text));
     const p: string[] = [];

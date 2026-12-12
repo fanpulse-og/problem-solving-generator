@@ -99,6 +99,13 @@ export default defineTemplate<V>({
     return [[totalStep('P1'), sub, fin]];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level === 'stretch') return [];
+    const short = v.mean.mul(v.known.length);
+    const say = `Remember to count the card with $x$ on it: there are ${count(v)} numbers altogether, so the total is ${dec(v.mean)} × ${count(v)}.`;
+    const x = short.toNumber() - v.known.reduce((a, b) => a + b, 0);
+    return v.level === 'foundational' ? [{ value: short.toNumber(), say }, { part: 1, value: x, say }] : [{ value: x, say }];
+  },
   check(v, answers) {
     if (v.tier === 'H') return checkH(v, answers);
     const p: string[] = [];

@@ -136,6 +136,15 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    const say = (M: number, S: number, m: number) => `Check the proportion: the fraction of the second sample that is tagged (${m} out of ${S}) should match the fraction of the whole population that is tagged (${M} out of the total). So the total is ${M} × ${S} ÷ ${m}.`;
+    if (v.tier === 'F') return v.level === 'foundational' ? [{ part: 1, value: Math.round((v.M * v.m) / v.S), say: say(v.M, v.S, v.m) }, { part: 1, value: v.M * v.S, say: `Multiplying ${v.M} by ${v.S} is the first step. Now divide by ${v.m}, the number in the second sample that were tagged.` }] : [];
+    if (v.level !== 'foundational') return [];
+    return [
+      { value: Math.round((v.M * v.m) / v.S), say: say(v.M, v.S, v.m) },
+      { value: v.M + v.S - v.m, say: `Adding the samples only counts the ${CONTEXTS[v.ctx].animals} that were caught. Use the proportion tagged to estimate the whole population: ${v.M} × ${v.S} ÷ ${v.m}.` },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'F') return checkF(v, answers);
     const p: string[] = [];

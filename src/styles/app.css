@@ -1833,6 +1833,17 @@ dialog.report-dialog::backdrop {
   color: #92600a;
   font-weight: 500;
 }
+/* What probably went wrong, under a wrong answer. */
+.mistake-note {
+  flex-basis: 100%;
+  margin: 0.25rem 0 0;
+  padding: 0.55rem 0.85rem;
+  border-left: 4px solid #d99a1e;
+  border-radius: 8px;
+  background: var(--warn-soft, #fdf6e7);
+  color: var(--ink);
+  line-height: 1.45;
+}
 .practice-actions,
 .practice-start {
   display: flex;

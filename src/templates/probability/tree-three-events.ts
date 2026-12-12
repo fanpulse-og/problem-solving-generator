@@ -165,6 +165,32 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    const ps = v.p.map((x) => x.toNumber());
+    const p = ps[0];
+    const multiply = 'For one event AND another, multiply the probabilities; adding them gives the wrong answer (it can even be more than 1).';
+    const ways = 'There is more than one order this can happen in. List the orders (e.g. ✓✓✗, ✓✗✓, ✗✓✓), work out each, then add them.';
+    if (same(v)) {
+      if (v.tier !== 'H' && v.level === 'foundational') {
+        return [
+          { value: 3 * p, say: multiply },
+          { part: 1, value: 1 - p ** 3, say: `That is the chance they do not ALL happen. "None" means each one fails: multiply ${dec(ONE.sub(v.p[0]))} three times.` },
+        ];
+      }
+      if (v.tier !== 'H') {
+        return [
+          { value: 1 - p ** 3, say: `That is the chance they do not ALL happen. "At least one" is everything except "none": work out 1 − P(none).` },
+          { value: 3 * p * (1 - p) ** 2, say: `That is the chance of EXACTLY one. "At least one" also includes two or three: work out 1 − P(none).` },
+          { value: p ** 3, say: `That is the chance of all three. "At least one" is 1 − P(none).` },
+        ];
+      }
+      return [{ value: p * p * (1 - p), say: ways }];
+    }
+    const [a, b, c] = ps;
+    if (v.tier !== 'H') return [{ value: a * (1 - b) * (1 - c), say: ways }];
+    const two = a * b * (1 - c) + a * (1 - b) * c + (1 - a) * b * c;
+    return [{ value: two, say: `That is the chance of exactly two. "At least two" also includes all three: add P(all three).` }];
+  },
   check(v, answers) {
     // Count equally likely outcomes: each trial has 10 slots (probabilities are in tenths).
     const k = v.p.map((x) => x.mul(10).toInt());

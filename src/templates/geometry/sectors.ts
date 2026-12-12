@@ -185,6 +185,15 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (isNew(v) || v.level !== 'foundational') return [];
+    return [
+      { value: `${roundFloatDp(arc(v.r, v.angle), 1)} cm²`, say: `That uses $2\\pi r$, which is for the arc length. For the area, use $\\frac{${v.angle}}{360} \\times \\pi r^2$.` },
+      { value: `${roundFloatDp(Math.PI * v.r * v.r, 1)} cm²`, say: `That is the area of the whole circle. The sector is only $\\frac{${v.angle}}{360}$ of it.` },
+      { part: 1, value: `${roundFloatDp(arc(v.r, v.angle), 1)} cm`, say: `That is just the curved edge. The perimeter goes all the way round: add the two straight edges (2 × ${v.r} cm).` },
+      { part: 1, value: `${roundFloatDp(arc(v.r, v.angle) + v.r, 1)} cm`, say: `A sector has two straight edges, both radii: add 2 × ${v.r} cm to the arc length.` },
+    ];
+  },
   check(v, answers) {
     if (isNew(v)) return checkH(v, answers);
     const p: string[] = [];

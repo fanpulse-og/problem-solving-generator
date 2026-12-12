@@ -3,7 +3,7 @@ import type { Question, Tier } from '../engine/types';
 import { MarkScheme, QuestionView } from '../components/QuestionView';
 import { MathText } from '../components/Math';
 import { partLabel } from '../engine/labels';
-import { isCorrect, marking } from '../engine/practice';
+import { diagnose, isCorrect, marking } from '../engine/practice';
 import { ReportProblem } from '../components/ReportProblem';
 import { LevelTabs } from '../components/LevelTabs';
 import { Icon } from '../components/Icon';
@@ -156,7 +156,9 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
       return ok ? 'right' : tries >= 2 ? 'wrong' : null;
     });
     const typedDone = results.every((r, i) => kinds[i] === 'self' || r !== null);
-    update({ tries, results, revealed: p.revealed || typedDone });
+    // Say what probably went wrong, when the answer is a common mistake.
+    const notes = results.map((r, i) => (r === 'right' || kinds[i] !== 'numbers' ? null : diagnose(q, i, p.typed[i])));
+    update({ tries, results, revealed: p.revealed || typedDone, notes });
   };
   const giveUp = () => update({ revealed: true, results: p.results.map((r, i) => (kinds[i] === 'numbers' && r === null ? 'wrong' : r)) });
   const selfMark = (i: number, r: Result) => update({ results: p.results.map((x, j) => (j === i ? r : x)) });
@@ -285,7 +287,7 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
                     placeholder={a.text.includes(' or ') ? 'Both answers, with a comma between' : 'Type your answer'}
                     value={p.typed[i]}
                     disabled={r !== null}
-                    onChange={(e) => update({ typed: p.typed.map((t, j) => (j === i ? e.target.value : t)) })}
+                    onChange={(e) => update({ typed: p.typed.map((t, j) => (j === i ? e.target.value : t)), notes: p.notes?.map((n, j) => (j === i ? null : n)) })}
                   />
                   {r === 'right' && <span className="mark right">✓ Correct</span>}
                   {r === 'wrong' && (
@@ -294,6 +296,11 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
                     </span>
                   )}
                   {r === null && p.tries > 0 && <span className="mark again">Try again</span>}
+                  {r !== 'right' && p.notes?.[i] && (
+                    <p className="mistake-note" aria-live="polite">
+                      <MathText text={p.notes[i]!} />
+                    </p>
+                  )}
                 </>
               ) : !p.revealed ? (
                 <span className="practice-self">Work this part out on paper, then check it against the worked solution.</span>
@@ -325,7 +332,9 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
               ? '✓ Correct!'
               : p.results.some((r) => r === 'wrong')
                 ? '✗ Not this time. Look at the method below.'
-                : 'Not quite. Check your working and try once more.'}
+                : p.notes?.some(Boolean)
+                  ? 'Not quite. Read the note, then try once more.'
+                  : 'Not quite. Check your working and try once more.'}
           </p>
         )}
         {p.hint && !p.revealed && (

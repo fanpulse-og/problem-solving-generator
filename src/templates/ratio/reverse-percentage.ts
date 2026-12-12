@@ -165,6 +165,49 @@ export default defineTemplate<V>({
     return [reverse];
   },
 
+  mistakes(v) {
+    const pen = (x: number) => money(Math.round(x));
+    const upN = (p: number) => (100 + p) / 100;
+    const downN = (p: number) => (100 - p) / 100;
+    if (v.tier === 'H') {
+      if (v.level === 'foundational') {
+        const { p, q, O } = v.e;
+        const X = O * upN(p) * downN(q);
+        return [
+          { value: pen(X * upN(q) * downN(p)), say: `Adding back ${q}% and taking off ${p}% does not undo the changes: each percentage was of a different price. Undo one change at a time by dividing by its multiplier, starting with the sale.` },
+          { value: pen(X / ((100 + p - q) / 100)), say: `You cannot combine the percentages into one change of ${p - q}%: the ${q}% was taken off the increased price. Undo the sale first (divide by ${downN(q)}), then the increase.` },
+        ];
+      }
+      if (v.level === 'core') {
+        const { p, C } = v.e;
+        const S = C * upN(p);
+        return [{ value: pen(S * downN(p)), say: `Taking ${p}% off the selling price is the common mistake: the profit is ${p}% of the cost price, not of the selling price. The selling price is ${100 + p}% of the cost price, so divide by ${upN(p)}.` }];
+      }
+      const { r, I, W } = v.e;
+      const X = upN(r) * (upN(r) * I - W);
+      return [
+        { value: pen(X / upN(r) / upN(r)), say: `That ignores the ${money(W)} taken out. Undo the second year's interest, add the ${money(W)} back, then undo the first year's interest.` },
+        { value: pen((X / upN(r) - W) / upN(r)), say: `Working backwards, the ${money(W)} that was taken out needs to be added back, not taken away.` },
+        { value: pen(X * downN(r) * downN(r) + W), say: `Taking ${r}% off does not undo adding ${r}% interest. Divide by the multiplier ${upN(r)} instead.` },
+      ];
+    }
+    const part = v.level === 'foundational' ? 1 : 0;
+    const m = v.increase ? upN(v.pct) : downN(v.pct);
+    if (v.level === 'stretch') {
+      const A = v.originalP * m ** v.years;
+      return [
+        { value: pen(A * upN(v.pct) ** v.years), say: `Adding ${v.pct}% back on does not undo a ${v.pct}% fall: each year's ${v.pct}% was of a bigger value. Divide by ${m} once for each year.` },
+        { value: pen(A / m), say: `That undoes only one year. Divide by ${m} once for each of the ${v.years} years.` },
+        { value: pen(A * m ** v.years), say: `Multiplying by ${m} moves the value further forwards in time. To go back, divide by ${m} for each year.` },
+      ];
+    }
+    const A = v.originalP * m;
+    const back = v.increase ? downN(v.pct) : upN(v.pct);
+    return [
+      { part, value: pen(A * back), say: `${v.increase ? 'Taking' : 'Adding'} ${v.pct}% ${v.increase ? 'off' : 'back on'} does not undo the change: the ${v.pct}% was of the original price, not this one. This price is ${v.increase ? 100 + v.pct : 100 - v.pct}% of the original, so divide by ${m}.` },
+      { part, value: pen(A * m), say: `Multiplying by ${m} changes the price again. To undo the change, divide by ${m}.` },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return ALT[v.level].check(v, answers);
     const p: string[] = [];

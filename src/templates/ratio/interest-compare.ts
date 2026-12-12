@@ -187,6 +187,18 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    const rH = v.rH.toNumber();
+    const rG = v.rG.toNumber();
+    const pounds = (x: number) => money(Math.round(x * 100));
+    return [
+      { value: pounds((v.P * rH) / 100), say: `That is the interest for one year. Simple interest is the same every year, so multiply by ${v.years}.` },
+      { value: pounds(v.P + (v.P * rH * v.years) / 100), say: 'That is the total in the account. The question asks for the interest only: do not add the money invested.' },
+      { part: 1, value: pounds(v.P + (2 * v.P * rG) / 100), say: `That is simple interest. With compound interest, the second year's interest is on the new amount: multiply by ${1 + rG / 100} once for each year.` },
+      { part: 1, value: pounds(v.P * (1 + rG / 100) ** 2 - v.P), say: 'That is the interest earned. The question asks how much money there would be in the bank: add on the money invested.' },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return ALT[v.level].check(v, answers);
     const p: string[] = [];

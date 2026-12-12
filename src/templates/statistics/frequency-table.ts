@@ -181,6 +181,17 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    const sorted = [...v.values].sort((a, b) => a - b);
+    const mid = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+    return [
+      { value: Math.max(...v.freqs), say: `That is the biggest frequency. The mode is the number of ${v.ctx.item} that has that frequency.` },
+      { part: 1, value: mid, say: `That is the middle of the values in the table, but each value appears as many times as its frequency. Find the position of the middle one, (${n(v)} + 1) ÷ 2, then count down the frequencies.` },
+      { part: 2, value: Math.round((fx(v) / v.values.length) * 100) / 100, say: `Divide the total by the number of items (the total frequency, ${n(v)}), not by the number of rows in the table.` },
+      { part: 2, value: Math.round((v.values.reduce((a, b) => a + b, 0) / v.values.length) * 100) / 100, say: `Each value appears as many times as its frequency: multiply each value by its frequency, add these up, then divide by the total frequency.` },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return checkH(v, answers);
     const p: string[] = [];

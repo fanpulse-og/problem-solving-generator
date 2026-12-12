@@ -207,6 +207,14 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (!H(v) || v.level !== 'foundational') return [];
+    const n = v.people.length;
+    return [
+      { value: n * (n - 1), say: `That counts every pair twice: choosing A then B is the same pair as B then A. Divide by 2.` },
+      { value: n * n, say: `A person cannot be paired with themselves, and each pair should be counted once. Each of the ${n} people pairs with ${n - 1} others; then divide by 2.` },
+    ];
+  },
   check(v, answers) {
     const got = answers.map((a) => a.text);
     if (!H(v)) {

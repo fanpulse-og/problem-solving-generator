@@ -140,6 +140,13 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    return [
+      { value: v.l * v.w + v.l * v.h + v.w * v.h, say: 'That counts only three faces. A cuboid has six faces, in three matching pairs: double it.' },
+      { value: v.l * v.w * v.h, say: 'That is the volume. Surface area is the total area of all six faces.' },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return higherCheck(v, answers);
     const n = Number(/^[\d ]+(?:\.\d+)?/.exec(answers[0].text)?.[0].replace(/ /g, ''));

@@ -162,6 +162,24 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (isOther(v)) return [];
+    if (v.level === 'foundational') {
+      return [v.b1, v.b2].flatMap((b, part) => [
+        { part, value: (360 - b) % 360, say: `The way back points in the opposite direction, so the bearing changes by 180°: add 180° (or take away 180° if the bearing is more than 180°).` },
+        { part, value: b, say: `That is the bearing for the way there. The way back is the opposite direction: add or take away 180°.` },
+      ]);
+    }
+    if (v.level === 'core') {
+      const [e, n] = en(v.d1, v.b1).map((x) => Math.abs(x));
+      const swap = 'The sine and cosine look swapped. Draw the right-angled triangle: the angle is measured from north, so the north side is next to the angle (cos) and the east side is opposite it (sin).';
+      return [
+        { value: `${roundFloatDp(n, 1)} km`, say: swap },
+        { part: 1, value: `${roundFloatDp(e, 1)} km`, say: swap },
+      ];
+    }
+    return [];
+  },
   check(v, answers) {
     if (isOther(v)) return checkOther(v, answers);
     const p: string[] = [];

@@ -150,6 +150,14 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    const N = v.freq.reduce((s, f) => s + f, 0);
+    return [
+      { part: 1, value: v.more / 4, say: 'The spinner is biased, so each colour is not equally likely. Use the relative frequency from part (a) as the probability, then multiply by the number of spins.' },
+      { part: 1, value: Math.round(((v.freq[v.colour] * v.more) / (N + v.more)) * 100) / 100, say: `Use only the first ${N} spins to estimate the probability, then multiply by the ${v.more} new spins.` },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return higherCheck(v, answers);
     const p: string[] = [];

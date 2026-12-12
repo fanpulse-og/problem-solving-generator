@@ -158,6 +158,11 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    const hits = count(outcomes(v, sum), (t) => t === v.target);
+    return [{ value: hits / (v.a.length + v.b.length), say: `There are ${v.a.length} × ${v.b.length} = ${v.a.length * v.b.length} equally likely outcomes in the sample space, not ${v.a.length} + ${v.b.length}. Draw the grid and count.` }];
+  },
   check(v, answers) {
     if (v.tier === 'H') return higherCheck(v, answers);
     const p: string[] = [];

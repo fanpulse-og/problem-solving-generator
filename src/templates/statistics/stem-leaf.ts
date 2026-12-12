@@ -142,6 +142,14 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier || v.level !== 'foundational') return [];
+    const n = v.values.length;
+    return [
+      { value: (n + 1) / 2, say: `That is the position of the median in the ordered list (value number ${(n + 1) / 2}). Count along the diagram to find the value in that position.` },
+      { part: 1, value: v.values[n - 1], say: 'That is the biggest value. The range is the biggest value take away the smallest value.' },
+    ];
+  },
   check(v, answers) {
     if (v.tier) return checkOther(v, answers);
     const num = (s: string) => Number(/[\d.]+/.exec(s)?.[0]);

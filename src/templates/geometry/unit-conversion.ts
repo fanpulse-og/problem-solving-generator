@@ -160,6 +160,14 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier !== 'F' || v.level !== 'foundational') return [];
+    const say = '1 m = 100 cm, so 1 m² = 100 cm × 100 cm = 10 000 cm². For areas, the conversion factor is squared.';
+    return [
+      { value: `${dec(v.m2.mul(100))} cm²`, say },
+      { part: 1, value: `${dec(Q.of(v.rug[0] * v.rug[1], 100))} m²`, say },
+    ];
+  },
   check(v, answers) {
     if (v.tier !== 'F') return tierCheck(v, answers);
     const p: string[] = [];

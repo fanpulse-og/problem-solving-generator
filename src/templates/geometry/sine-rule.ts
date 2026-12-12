@@ -115,6 +115,13 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level !== 'foundational') return [];
+    return [
+      { value: Number(roundFloatSf((v.a * sin(v.A)) / sin(v.B), 3)), say: `Pair each side with the angle opposite it: ${v.a} cm is opposite ${v.A}°, and AC is opposite ${v.B}°. So $\\frac{AC}{\\sin ${v.B}°} = \\frac{${v.a}}{\\sin ${v.A}°}$.` },
+      { value: Number(((v.a * Math.sin(v.B)) / Math.sin(v.A)).toPrecision(3)), say: 'Check your calculator is in degrees mode (it should show D or DEG), not radians.' },
+    ];
+  },
   check(v, answers) {
     const got = Number(/[\d.]+/.exec(answers[0].text)?.[0]);
     const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);

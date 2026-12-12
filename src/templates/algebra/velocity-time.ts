@@ -143,6 +143,13 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level !== 'foundational') return [];
+    return [
+      { value: Math.round((v.t1 / v.V) * 100) / 100, say: 'Acceleration is the gradient: change in velocity ÷ time taken. The fraction is upside down.' },
+      { part: 1, value: v.V * T(v), say: 'That treats the whole graph as a rectangle. The distance is the area under the graph, and the sloping parts are triangles.' },
+    ];
+  },
   check(v, answers) {
     // Area under the graph in strips of 1/100 s, using the mid-point speed of each strip.
     const speed = (t: number) => (t < v.t1 ? (v.V * t) / v.t1 : t < v.t1 + v.t2 ? v.V : (v.V * (T(v) - t)) / v.t3);

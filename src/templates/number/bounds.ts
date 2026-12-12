@@ -187,6 +187,18 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level !== 'foundational') return [];
+    const step = Q.of(1, 10 ** v.dp);
+    const up = ub(v.value, step);
+    const tiny = Q.of(1, 10 ** (v.dp + 1));
+    return [
+      { value: dec(v.value.sub(step)), say: 'The bounds are only HALF a step either side of the rounded value: the smallest value that rounds to it is halfway down to the next value.' },
+      { part: 1, value: dec(v.value.add(step)), say: 'The bounds are only HALF a step either side of the rounded value.' },
+      { part: 1, value: dec(up.sub(tiny)), say: `The upper bound is the halfway value ${dec(up)} itself. A value like ${dec(up.sub(tiny))} is not the largest: ${dec(up.sub(tiny.div(10)))} is bigger, and still rounds the same way.` },
+      { part: 2, value: dec(v.value.mul(v.count)), say: `For the most it could be, use the upper bound of each one (${dec(up)}), not the rounded value.` },
+    ];
+  },
   check(v, answers) {
     const p: string[] = [];
     if (v.level === 'stretch') {

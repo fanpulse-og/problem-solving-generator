@@ -4,6 +4,8 @@
  * "x =", "or"); anything else, such as "Shown", an inequality, a surd or an
  * expression, is left for the student to mark against the worked solution.
  */
+import type { Mistake, Question } from './types';
+
 export type Marking = { kind: 'numbers'; values: number[]; ordered: boolean } | { kind: 'self' };
 
 // Words that may sit beside the numbers without changing what the answer is.
@@ -95,4 +97,55 @@ export function isCorrect(answer: string, typed: string): boolean | null {
   if (m.ordered) return got.every((g, i) => same(g, m.values[i]));
   const want = [...m.values].sort((a, b) => a - b);
   return [...got].sort((a, b) => a - b).every((g, i) => same(g, want[i]));
+}
+
+// ---------------------------------------------------------------- Feedback on a wrong answer
+
+/** The numbers typed match these values (in order, or in any order for "x = 2 or x = 5" answers). */
+const matches = (got: number[], values: number[], ordered: boolean) => {
+  if (got.length !== values.length) return false;
+  if (ordered) return got.every((g, i) => same(g, values[i]));
+  const want = [...values].sort((a, b) => a - b);
+  return [...got].sort((a, b) => a - b).every((g, i) => same(g, want[i]));
+};
+
+/** Out by a power of ten: the digits are right but the size is not. */
+const powerOfTen = (g: number, a: number) => a !== 0 && g !== 0 && [10, 100, 1000].some((k) => same(g, a * k) || same(g * k, a));
+
+/**
+ * What to tell a student whose typed answer is wrong: the question type's own
+ * list of common mistakes first, then checks that suit any answer (right
+ * numbers in the wrong order, a rounding slip, a power of ten, the sign).
+ * Null when there is nothing more useful to say than "not quite".
+ */
+export function diagnose(q: Question, part: number, typed: string): string | null {
+  const m = marking(q.answers[part]?.text ?? '');
+  if (m.kind === 'self') return null;
+  const got = readNumbers(typed, true);
+  if (!got || matches(got, m.values, m.ordered)) return null;
+
+  let listed: Mistake[] = [];
+  try {
+    listed = q.template.mistakes?.(q.vars) ?? [];
+  } catch {
+    // A slip in a mistake list must never stop the answer being marked.
+  }
+  for (const k of listed) {
+    const values = typeof k.value === 'number' ? [k.value] : typeof k.value === 'string' ? (readNumbers(k.value, true) ?? []) : k.value;
+    // A "mistake" that happens to be the right answer for these numbers says nothing.
+    if ((k.part ?? 0) === part && !matches(values, m.values, m.ordered) && matches(got, values, m.ordered)) return k.say;
+  }
+
+  if (got.length !== m.values.length) {
+    return m.values.length > 1 ? `This part needs ${m.values.length} numbers${m.ordered ? ', in order' : ''}. Check you have given all of them.` : null;
+  }
+  if (m.ordered && got.length > 1 && matches(got, m.values, false)) return 'You have the right numbers, but in the wrong order. Check which one comes first.';
+  const each = (test: (g: number, a: number) => boolean) => got.every((g, i) => test(g, m.values[i]) || same(g, m.values[i])) && got.some((g, i) => test(g, m.values[i]));
+  if (each((g, a) => a !== 0 && !same(g, a) && same(g, -a))) return 'Check the sign: should it be positive or negative?';
+  if (each(powerOfTen)) return 'Your digits look right, but the size is out by a factor of 10, 100 or 1000. Check the place value and the units (pence or pounds, cm or m).';
+  // Whole numbers either side are a different answer, not a rounding slip.
+  if (each((g, a) => !same(g, a) && !(Number.isInteger(a) && Number.isInteger(g)) && Math.abs(g - a) <= 0.01 * Math.abs(a) + 1e-9)) {
+    return 'Very close. Check your rounding: keep full accuracy until the end, then round to the accuracy the question asks for.';
+  }
+  return null;
 }

@@ -172,6 +172,14 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level !== 'foundational') return [];
+    const say = 'On a histogram the height of a bar is the frequency DENSITY, not the frequency. Frequency = frequency density × class width.';
+    return [
+      { value: dec(fd(v, v.ask)), say },
+      { part: 1, value: dec(v.k.reduce((s, _, i) => s.add(fd(v, i)), Q.of(0))), say },
+    ];
+  },
   check(v, answers) {
     const p: string[] = [];
     // Count with frequency-per-unit-width, integrating in steps of 1.

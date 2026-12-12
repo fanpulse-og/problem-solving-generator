@@ -151,6 +151,18 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.higher || v.level === 'stretch') return [];
+    const g = hcfAll(v.nums);
+    const l = v.nums.reduce((a, b) => lcmInt(a, b));
+    if (v.level === 'foundational') {
+      return [
+        { value: l, say: `${l} is a common multiple. You need the largest number that divides exactly into ${v.nums.join(' and ')}: the highest common factor.` },
+        { value: Math.min(...v.nums), say: `${Math.min(...v.nums)} does not divide exactly into all the numbers. Find the highest common factor, for example from the prime factors.` },
+      ];
+    }
+    return [{ value: g, say: `${g} cm is the longest each piece can be. The question asks how many pieces altogether: divide each length by ${g}, then add.` }];
+  },
   check(v, answers) {
     if (v.higher) return checkH(v, answers);
     const p: string[] = [];

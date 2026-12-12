@@ -230,6 +230,27 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    const pA = v.pA.toNumber();
+    const a = v.a.toNumber();
+    const b = v.b.toNumber();
+    const P = pB(v).toNumber();
+    const c = CTX[v.ctx];
+    const routes = `There are two routes to that outcome on the tree. Multiply along each route, then add the two results.`;
+    if (v.tier !== 'H') {
+      if (v.level === 'foundational') return [{ part: 1, value: pA + a, say: 'Multiply along the branches for one thing AND another; adding them gives the wrong answer.' }];
+      if (v.level === 'core') return [{ value: pA * a, say: routes }, { value: (1 - pA) * b, say: routes }];
+      return [{ value: `${Math.round(pA * a * v.n)} ${c.unit}`, say: `That counts only one route. ${routes} Then multiply by ${v.n}.` }];
+    }
+    if (v.level === 'foundational') {
+      return [
+        { value: pA * a, say: routes },
+        { part: 1, value: pA * a, say: `That is P(both). "Given that" means you already know the second thing happened, so divide by its probability, ${dec(pB(v))}.` },
+      ];
+    }
+    if (v.level === 'stretch') return [{ value: P * (1 - P), say: `It could happen the first time and not the second, or the other way round. Count both orders: multiply by 2.` }];
+    return [];
+  },
   check(v, answers) {
     // Count equally likely outcomes: 20 first-stage slots × 20 second-stage slots.
     const A = v.pA.mul(20).toInt();

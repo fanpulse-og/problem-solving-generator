@@ -232,6 +232,13 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier !== 'F' || v.level !== 'foundational') return [];
+    const n = total(v);
+    if (v.ask === 'aOnly') return [{ part: 1, value: (v.aOnly + v.both) / n, say: `"Only" means in that circle but not in the overlap: leave out the ${v.both} in both.` }];
+    if (v.ask === 'one') return [{ part: 1, value: (v.aOnly + v.bOnly + v.both) / n, say: `"Exactly one" leaves out the overlap: the ${v.both} in both have more than one.` }];
+    return [{ part: 1, value: (n - v.neither) / n, say: `"Neither" means outside both circles: count only the number outside, ${v.neither}.` }];
+  },
   check(v, answers) {
     if (v.tier === 'KS3' || (v.tier === 'H' && v.level !== 'stretch')) return checkOther(v, answers);
     const p: string[] = [];

@@ -177,6 +177,15 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier !== 'F' || v.level === 'foundational') return [];
+    const D = (v.r1 - v.r2) * v.unit;
+    const wrongUnit = D / (v.r1 + v.r2);
+    const want = v.ask === 'smaller' ? v.r2 : v.ask === 'larger' ? v.r1 : v.r1 + v.r2;
+    const x = want * wrongUnit;
+    if (!Number.isInteger(x)) return [];
+    return [{ value: bare(v, x), say: `The difference of ${amt(v, D)} is the difference in parts: ${v.r1} − ${v.r2} = ${v.r1 - v.r2} parts, not all ${v.r1 + v.r2} parts. Divide by ${v.r1 - v.r2} to find one part.` }];
+  },
   check(v, answers) {
     if (v.tier === 'KS3') return ks3Check(v, answers);
     if (v.tier === 'H') return higherCheck(v, answers);

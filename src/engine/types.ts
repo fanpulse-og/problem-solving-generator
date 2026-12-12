@@ -233,6 +233,20 @@ export interface PartAnswer {
   text: string;
 }
 
+/**
+ * A wrong answer students often give, and what to tell them when they do.
+ * Practice mode shows `say` when a typed answer matches `value`, instead of a
+ * plain "Not quite".
+ */
+export interface Mistake {
+  /** Which part of the question (0 for the first); default 0. */
+  part?: number;
+  /** The wrong answer: its numbers in the order they would be typed, or written out as an answer would be ("09 45", "£12.50"). */
+  value: number | number[] | string;
+  /** What went wrong and what to try next, without giving the answer away. May contain $…$ maths. */
+  say: string;
+}
+
 export interface GenCtx {
   rng: Rng;
   tier: Tier;
@@ -271,6 +285,8 @@ export interface Template<V = any> {
   render(v: V): QuestionContent;
   answer(v: V): PartAnswer[];
   markScheme(v: V): MarkStep[][];
+  /** Wrong answers students often give for these numbers, each with what to tell them (see Mistake). */
+  mistakes?(v: V): Mistake[];
   /**
    * Independent verification: recompute or substitute back by a different
    * route from answer(). Return a list of problems ([] = verified).

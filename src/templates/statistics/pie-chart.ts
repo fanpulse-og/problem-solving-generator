@@ -172,6 +172,11 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier || v.level !== 'foundational') return [];
+    const f = v.freqs[v.ask[0]];
+    return [{ value: Math.round(((f * 100) / v.N) * 10) / 10, say: `That is a percentage. A whole pie chart is 360°, so each one of the ${v.N} is worth 360 ÷ ${v.N} degrees.` }];
+  },
   check(v, answers) {
     if (v.tier) return checkOther(v, answers);
     const p: string[] = [];

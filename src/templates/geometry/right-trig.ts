@@ -193,6 +193,18 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    const radians = 'Check your calculator is in degrees mode (it should show D or DEG), not radians.';
+    const ratio = (y: number) => Math.round(y * 10) / 10;
+    return [
+      { value: Number(roundFloatSf(v.hyp * Math.cos(rad(v.angle)), 3)), say: `$x$ is opposite the ${v.angle}° angle and you know the hypotenuse, so use sin (SOH), not cos.` },
+      { value: Number((v.hyp * Math.sin(v.angle)).toPrecision(3)), say: radians },
+      { value: Number(roundFloatSf(v.hyp / Math.sin(rad(v.angle)), 3)), say: `$\\sin ${v.angle}° = \\frac{x}{${v.hyp}}$, so multiply: $x = ${v.hyp} \\times \\sin ${v.angle}°$.` },
+      { part: 1, value: ratio(deg(Math.atan(v.adj2 / v.opp2))), say: `The fraction looks upside down. $\\tan y = \\frac{\\text{opposite}}{\\text{adjacent}}$: the opposite side is across from the angle $y$.` },
+      { part: 1, value: ratio(Math.atan(v.opp2 / v.adj2)), say: radians },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return checkH(v, answers.map((a) => a.text));
     const p: string[] = [];

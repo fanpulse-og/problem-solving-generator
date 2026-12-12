@@ -171,6 +171,8 @@ export interface QuestionState {
   results: ('right' | 'wrong' | null)[];
   revealed: boolean;
   hint: boolean;
+  /** What was said about each part's last wrong answer (see diagnose), if anything. */
+  notes?: (string | null)[];
 }
 
 /** A practice set left part way through, so the student can carry on. */

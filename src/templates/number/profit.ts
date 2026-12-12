@@ -179,6 +179,14 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'KS3' || v.tier === 'H' || v.level !== 'foundational') return [];
+    const change = Math.abs(v.sellP - v.costP);
+    return [
+      { value: Math.round(((change * 100) / v.sellP) * 100) / 100, say: 'Percentage profit or loss is always worked out on the COST price (what was paid), not the selling price. Divide the change by the cost price.' },
+      { value: change / 100, say: 'That is the profit or loss in pounds. The question asks for a percentage: divide by the cost price, then multiply by 100.' },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'KS3' || v.tier === 'H') return checkOther(v, answers);
     const p: string[] = [];

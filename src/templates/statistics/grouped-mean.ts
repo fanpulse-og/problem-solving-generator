@@ -133,6 +133,17 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    const unit = v.ctx.unit;
+    const half = Q.of(v.width, 2);
+    const rows = mean(v).mul(total(v)).div(v.freqs.length);
+    return [
+      { part: 1, value: `${showMean(mean(v).add(half))} ${unit}`, say: 'Use the midpoint of each class (halfway between its ends), not the top of the class.' },
+      { part: 1, value: `${showMean(mean(v).sub(half))} ${unit}`, say: 'Use the midpoint of each class (halfway between its ends), not the bottom of the class.' },
+      { part: 1, value: `${showMean(rows)} ${unit}`, say: `Divide the total by the total frequency (${total(v)}), not by the number of classes.` },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return checkH(v, answers);
     const p: string[] = [];

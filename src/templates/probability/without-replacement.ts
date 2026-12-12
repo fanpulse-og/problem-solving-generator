@@ -135,6 +135,26 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    const n = total(v);
+    const withRep = (k: number) => (k / n) ** 2;
+    const replaced = `That treats the ${v.item[0]} as if it were put back. It is not, so after the first one is taken there are ${n - 1} left: the second fraction is out of ${n - 1}.`;
+    if (v.level === 'stretch') return [];
+    const pSameWith = v.counts.reduce((s, k) => s + withRep(k), 0);
+    if (v.level === 'core') {
+      return [
+        { value: pSameWith, say: replaced },
+        { value: pBothFirst(v).toNumber(), say: `That is the chance of two ${v.colours[0]} only. "The same colour" could be any of the colours: work out the chance for each colour, then add.` },
+      ];
+    }
+    const k = v.counts[0];
+    return [
+      { value: withRep(k), say: replaced },
+      { value: k / n + (k - 1) / (n - 1), say: `For one event AND another, multiply the probabilities; don't add them.` },
+      { part: 1, value: 1 - pSameWith, say: replaced },
+      { part: 1, value: pSame(v).toNumber(), say: `That is the chance they are the SAME colour. You want different colours: take it away from 1.` },
+    ];
+  },
   check(v, answers) {
     // Count ordered pairs of individual items.
     const n = total(v);

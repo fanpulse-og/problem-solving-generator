@@ -149,6 +149,18 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level !== 'foundational' && !(v.level === 'stretch' && !v.higher)) return [];
+    const product = v.sizes.reduce((a, b) => a * b, 1);
+    const L = lcmAll(v.sizes);
+    const say = `$${v.sizes.join(' \\times ')} = ${product}$ is a common multiple, but is it the lowest? List the multiples of each number until you find the first one that is in every list.`;
+    if (v.level === 'stretch') return [{ value: money(v.sizes.reduce((s, n, i) => s + (product / n) * v.pricesP[i], 0)), say }];
+    const timed = v.higher || TIMED[v.ctx].kind === 'clock';
+    return [
+      { value: timed ? clock(v.start + product) : product, say },
+      ...(timed ? [{ value: L, say: `${L} minutes is how long until they next leave together. The question asks for the time: add ${L} minutes to the start time.` }] : []),
+    ];
+  },
   check(v, answers) {
     if (v.higher) return checkH(v, answers);
     const p: string[] = [];

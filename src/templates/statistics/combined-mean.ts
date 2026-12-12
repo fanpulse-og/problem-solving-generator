@@ -125,6 +125,20 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    const m2 = v.m2.toNumber();
+    const meanOfMeans = `adding the means and halving only works when the groups are the same size. Find each group's total (number × mean), add the totals, then divide by the total number of ${v.ctx.who}.`;
+    if (v.tier === 'H') {
+      if (v.level !== 'foundational' || !v.n3) return [];
+      return [{ value: (v.m1 + m2 + v.m3!) / 3, say: `Averaging the three means ignores the size of each group. Find each group's total (number × mean), add the totals, then divide by the total number of ${v.ctx.who}.` }];
+    }
+    const round = (x: number) => (v.exact ? x : Math.round(x * 10) / 10);
+    if (v.level === 'stretch') {
+      const all = overall(v).toNumber();
+      return [{ value: round(2 * all - v.m1), say: `The overall mean is not halfway between the two means, because the groups are different sizes. Find the total for everyone (${v.n1 + v.n2} × ${dec(overall(v))}), take away the first group's total, then divide by ${v.n2}.` }];
+    }
+    return [{ part: v.level === 'foundational' ? 1 : 0, value: round((v.m1 + m2) / 2), say: `Careful: ${meanOfMeans}` }];
+  },
   check(v, answers) {
     if (v.tier === 'H') return checkH(v, answers);
     const p: string[] = [];
