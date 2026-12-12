@@ -29,6 +29,8 @@ export function Diagram({ spec }: { spec: DiagramSpec }) {
       <Venn3 spec={spec} />
     ) : spec.type === 'pie' ? (
       <Pie spec={spec} />
+    ) : spec.type === 'numberLine' ? (
+      <NumberLine spec={spec} />
     ) : (
       <Plate spec={spec} />
     );
@@ -438,8 +440,10 @@ function Grid({ spec }: { spec: Extract<DiagramSpec, { type: 'grid' }> }) {
   const [y0, y1] = spec.y;
   const xs = spec.xStep ?? 1;
   const ys = spec.yStep ?? 1;
-  const ml = spec.yLabel ? 54 : 26;
-  const mb = spec.xLabel ? 40 : 22;
+  const showX = spec.axes !== 'none';
+  const showY = !spec.axes;
+  const ml = spec.yLabel && showY ? 54 : showY ? 26 : 14;
+  const mb = spec.xLabel && showX ? 40 : showX ? 22 : 12;
   const mt = 12;
   const mr = 14;
   const Wd = 380;
@@ -452,8 +456,8 @@ function Grid({ spec }: { spec: Extract<DiagramSpec, { type: 'grid' }> }) {
   const ax = y0 <= 0 && y1 >= 0 ? 0 : y0;
   const ay = x0 <= 0 && x1 >= 0 ? 0 : x0;
   const crossing = ax === 0 && ay === 0 && x0 < 0 && y0 < 0;
-  const xLab = ticks(x0, x1, spec.xLabelEvery ?? xs).filter((t) => !(crossing && t === 0));
-  const yLab = ticks(y0, y1, spec.yLabelEvery ?? ys).filter((t) => !(crossing && t === 0));
+  const xLab = showX ? ticks(x0, x1, spec.xLabelEvery ?? xs).filter((t) => !(crossing && t === 0)) : [];
+  const yLab = showY ? ticks(y0, y1, spec.yLabelEvery ?? ys).filter((t) => !(crossing && t === 0)) : [];
   const fmt = (t: number) => String(t).replace('-', '−');
   return (
     <svg viewBox={`0 0 ${Wd} ${Hd}`} role="img" aria-label="Grid">
@@ -463,8 +467,8 @@ function Grid({ spec }: { spec: Extract<DiagramSpec, { type: 'grid' }> }) {
       {ticks(y0, y1, ys).map((t) => (
         <line key={`gy${t}`} x1={X(x0)} y1={Y(t)} x2={X(x1)} y2={Y(t)} stroke={yLab.includes(t) && spec.yLabelEvery ? '#cfd5df' : '#e3e7ee'} />
       ))}
-      <line x1={X(x0)} y1={Y(ax)} x2={X(x1)} y2={Y(ax)} className="dline" />
-      <line x1={X(ay)} y1={Y(y0)} x2={X(ay)} y2={Y(y1)} className="dline" />
+      {showX && <line x1={X(x0)} y1={Y(ax)} x2={X(x1)} y2={Y(ax)} className="dline" />}
+      {showY && <line x1={X(ay)} y1={Y(y0)} x2={X(ay)} y2={Y(y1)} className="dline" />}
       {spec.paths?.map((p, i) => {
         const pts = p.points.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ');
         const cx = p.labelAt?.[0] ?? p.points.reduce((s, q) => s + q[0], 0) / p.points.length;
@@ -504,12 +508,12 @@ function Grid({ spec }: { spec: Extract<DiagramSpec, { type: 'grid' }> }) {
           </text>
         </>
       )}
-      {spec.xLabel && (
+      {spec.xLabel && showX && (
         <text x={ml + plotW / 2} y={Hd - 6} textAnchor="middle" className="dlabel">
           {spec.xLabel}
         </text>
       )}
-      {spec.yLabel && (
+      {spec.yLabel && showY && (
         <text x={14} y={mt + plotH / 2} textAnchor="middle" className="dlabel" transform={`rotate(-90 14 ${mt + plotH / 2})`}>
           {spec.yLabel}
         </text>
@@ -770,6 +774,48 @@ function Pie({ spec }: { spec: Extract<DiagramSpec, { type: 'pie' }> }) {
                 {s.angle}°
               </text>
             )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Number line: ticks at whole numbers, inequalities drawn above it with open or filled circles. */
+function NumberLine({ spec }: { spec: Extract<DiagramSpec, { type: 'numberLine' }> }) {
+  const [x0, x1] = spec.x;
+  const rows = spec.inequalities ?? [];
+  const Wd = 380;
+  const m = 26;
+  const top = 14 + rows.length * 18;
+  const Hd = top + 34;
+  const base = top + 8;
+  const X = (x: number) => m + ((x - (x0 - 0.5)) / (x1 - x0 + 1)) * (Wd - 2 * m);
+  const left = X(x0 - 0.5);
+  const right = X(x1 + 0.5);
+  const fmt = (t: number) => String(t).replace('-', '−');
+  const head = (x: number, y: number, dir: number) => `${x},${y} ${x - 8 * dir},${y - 4.5} ${x - 8 * dir},${y + 4.5}`;
+  return (
+    <svg viewBox={`0 0 ${Wd} ${Hd}`} role="img" aria-label="Number line">
+      <line x1={left} y1={base} x2={right} y2={base} className="dline" />
+      {ticks(x0, x1, 1).map((t) => (
+        <g key={t}>
+          <line x1={X(t)} y1={base - 5} x2={X(t)} y2={base + 5} className="dline" />
+          <text x={X(t)} y={base + 19} textAnchor="middle" className="dtick">
+            {fmt(t)}
+          </text>
+        </g>
+      ))}
+      {rows.map((r, i) => {
+        const y = top - 8 - i * 18;
+        const a = r.from ? X(r.from.at) : left;
+        const b = r.to ? X(r.to.at) : right;
+        return (
+          <g key={i}>
+            <line x1={a} y1={y} x2={b} y2={y} className="dshape" />
+            {!r.from && <polygon points={head(left - 4, y, -1)} fill="currentColor" />}
+            {!r.to && <polygon points={head(right + 4, y, 1)} fill="currentColor" />}
+            {[r.from, r.to].map((e, j) => e && <circle key={j} cx={X(e.at)} cy={y} r={5} className="dline" style={{ fill: e.closed ? 'currentColor' : '#fff', strokeWidth: 1.6 }} />)}
           </g>
         );
       })}

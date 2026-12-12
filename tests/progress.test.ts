@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayKey, doneToday, loadProgress, recordQuestion, resumeTally, stars, streak, thisWeek, type Progress, type Resume } from '../src/progress';
+import { dayKey, doneToday, loadProgress, mergeProgress, packProgress, recordQuestion, resumeTally, stars, streak, thisWeek, unpackProgress, type Progress, type Resume } from '../src/progress';
 
 const empty = (): Progress => ({ types: {}, sessions: [], days: {}, goal: 10 });
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h);
@@ -81,5 +81,40 @@ describe('carry on where you left off', () => {
       ],
     };
     expect(resumeTally(r)).toEqual({ finished: 1, right: 2, parts: 3 });
+  });
+});
+
+describe('carrying progress to another device', () => {
+  const phone: Progress = {
+    types: { 'num-lcm-problems': { right: 5, total: 6, last: '2026-12-10T09:00:00.000Z' }, 'geom-vectors': { right: 1, total: 4, last: '2026-12-01T09:00:00.000Z' } },
+    sessions: [{ at: '2026-12-10T09:00:00.000Z', title: 'Set', tier: 'H', right: 6, total: 10 }],
+    days: { '2026-12-10': 4, '2026-12-01': 2 },
+    goal: 20,
+  };
+
+  it('packs into a link-safe code and back', () => {
+    const code = packProgress(phone);
+    expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
+    const back = unpackProgress(code)!;
+    expect(back.types['num-lcm-problems']).toEqual({ right: 5, total: 6, last: '2026-12-10' });
+    expect(back.days).toEqual(phone.days);
+    expect(back.sessions).toEqual(phone.sessions);
+    expect(back.goal).toBe(20);
+  });
+
+  it('ignores a damaged or made-up code', () => {
+    expect(unpackProgress('not a code')).toBeNull();
+    expect(unpackProgress(btoa('{"t":{"x":[9,2,"2026-01-01"]}}'))!.types).toEqual({});
+  });
+
+  it('keeps the more recent record of each question type, so carrying back and forth counts nothing twice', () => {
+    const laptop: Progress = { types: { 'geom-vectors': { right: 3, total: 5, last: '2026-12-05T09:00:00.000Z' } }, sessions: [], days: { '2026-12-10': 1, '2026-12-05': 3 }, goal: 10 };
+    const once = mergeProgress(laptop, unpackProgress(packProgress(phone))!);
+    expect(once.types['geom-vectors'].total).toBe(5);
+    expect(once.types['num-lcm-problems'].total).toBe(6);
+    expect(once.days).toEqual({ '2026-12-10': 4, '2026-12-05': 3, '2026-12-01': 2 });
+    const twice = mergeProgress(once, unpackProgress(packProgress(phone))!);
+    expect(twice.types).toEqual(once.types);
+    expect(twice.sessions.length).toBe(1);
   });
 });

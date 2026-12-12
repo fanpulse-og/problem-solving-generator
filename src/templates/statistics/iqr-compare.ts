@@ -149,6 +149,16 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level === 'stretch') return [];
+    const A = stats(v.listA);
+    const range = A.s[A.s.length - 1] - A.s[0];
+    const part = v.level === 'foundational' ? 1 : 0;
+    return [
+      { part, value: range, say: 'That is the range (largest − smallest). The interquartile range is the upper quartile take away the lower quartile.' },
+      { part, value: A.uq - A.med, say: 'That uses the median. The interquartile range is the UPPER quartile take away the LOWER quartile.' },
+    ];
+  },
   check(v, answers) {
     const p: string[] = [];
     // Count-based definitions: the median has as many values below as above.

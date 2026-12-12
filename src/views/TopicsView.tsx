@@ -5,6 +5,7 @@ import { STAR_WORDS, percent, stars, tallyOf, type Progress } from '../progress'
 import { Icon } from '../components/Icon';
 import { LevelTabs, levelName } from '../components/LevelTabs';
 import { strandClass } from '../components/strand';
+import { gradeRange, gradeText } from '../engine/difficulty';
 
 interface Props {
   tier: Tier;
@@ -18,6 +19,14 @@ interface Props {
 
 const PROBLEM_LEVELS = ['foundational', 'core', 'stretch'] as const;
 
+/** The grade filter's choices; Foundation stops at grade 5. */
+const GRADE_CHOICES: { label: string; range: [number, number]; tiers: Tier[] }[] = [
+  { label: 'Grades 1–3', range: [1, 3], tiers: ['F', 'H'] },
+  { label: 'Grades 4–5', range: [4, 5], tiers: ['F', 'H'] },
+  { label: 'Grades 6–7', range: [6, 7], tiers: ['H'] },
+  { label: 'Grades 8–9', range: [8, 9], tiers: ['H'] },
+];
+
 /** A score as a word, for the bar's colour: needs work, getting there, or secure. */
 const band = (pct: number) => (pct >= 80 ? 'good' : pct >= 50 ? 'ok' : 'low');
 
@@ -27,12 +36,21 @@ const band = (pct: number) => (pct >= 80 ? 'good' : pct >= 50 ? 'ok' : 'low');
  */
 export function TopicsView({ tier, progress, onLevel, onPractise, onWorksheet }: Props) {
   const [query, setQuery] = useState('');
+  const [grades, setGrades] = useState<[number, number] | null>(null);
+  const choices = GRADE_CHOICES.filter((c) => c.tiers.includes(tier));
+  // A choice from another level that this one doesn't have counts as "all grades".
+  const want = grades && choices.some((c) => c.range[0] === grades[0]) ? grades : null;
   // In the specification's order: Number first.
   const strands = useMemo(() => ([...subtopicsByStrand(tier, [...PROBLEM_LEVELS]).entries()] as [Strand, string[]][]).sort((a, b) => STRANDS.indexOf(a[0]) - STRANDS.indexOf(b[0])), [tier]);
   const q = query.trim().toLowerCase();
   const typesOf = (strand: string, sub: string) => CATALOG.filter((t) => t.strand === strand && t.subtopic === sub && t.tiers.includes(tier) && levelsFor(t, tier).some((l) => l !== 'skill'));
+  const rangeOf = (strand: string, sub: string) => gradeRange(typesOf(strand, sub).map((t) => ({ id: t.id, levels: levelsFor(t, tier).filter((l) => l !== 'skill') })), tier);
+  const inGrades = (strand: string, sub: string) => {
+    const r = want && rangeOf(strand, sub);
+    return !want || (r !== null && r[0] <= want[1] && r[1] >= want[0]);
+  };
   const shown = strands
-    .map(([strand, subs]) => [strand, subs.filter((s) => !q || s.toLowerCase().includes(q) || strand.toLowerCase().includes(q) || typesOf(strand, s).some((t) => t.title.toLowerCase().includes(q)))] as [Strand, string[]])
+    .map(([strand, subs]) => [strand, subs.filter((s) => inGrades(strand, s) && (!q || s.toLowerCase().includes(q) || strand.toLowerCase().includes(q) || typesOf(strand, s).some((t) => t.title.toLowerCase().includes(q))))] as [Strand, string[]])
     .filter(([, subs]) => subs.length > 0);
 
   return (
@@ -52,7 +70,20 @@ export function TopicsView({ tier, progress, onLevel, onPractise, onWorksheet }:
         </span>
         <input type="search" placeholder="Search topics, e.g. ratio" aria-describedby="topic-level" value={query} onChange={(e) => setQuery(e.target.value)} />
       </label>
-      {shown.length === 0 && <p className="empty-note">No topics match “{query}”. Try a shorter word.</p>}
+      {choices.length > 0 && (
+        <div className="grade-filter" role="group" aria-label="Show topics by grade">
+          <span>Grade:</span>
+          <button type="button" aria-pressed={!want} onClick={() => setGrades(null)}>
+            All
+          </button>
+          {choices.map((c) => (
+            <button key={c.label} type="button" aria-pressed={want?.[0] === c.range[0]} onClick={() => setGrades(c.range)}>
+              {c.label.replace('Grades ', '')}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length === 0 && <p className="empty-note">{q ? `No topics match “${query}”. Try a shorter word.` : 'No topics at these grades yet.'}</p>}
       {shown.map(([strand, subs]) => (
         <section key={strand} className={`strand-block ${strandClass(strand)}`} aria-labelledby={`strand-${strand}`}>
           <div className="strand-head">
@@ -66,9 +97,11 @@ export function TopicsView({ tier, progress, onLevel, onPractise, onWorksheet }:
               const types = typesOf(strand, sub);
               const tally = tallyOf(progress, types.map((t) => t.id));
               const pct = tally ? percent(tally) : null;
+              const range = rangeOf(strand, sub);
               return (
                 <li key={sub} className="topic-card">
                   <h3>{sub}</h3>
+                  {range && <span className="grade-badge">{gradeText(range)}</span>}
                   <p className="topic-types">{types.map((t) => t.title).join(' · ')}</p>
                   {pct === null ? (
                     <p className="topic-score none">Not tried yet</p>

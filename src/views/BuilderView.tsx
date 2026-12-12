@@ -3,7 +3,7 @@ import type { SetOptions } from '../engine/generate';
 import { LEVELS, STYLES, type Question } from '../engine/types';
 import { Controls } from '../components/Controls';
 import { MarkScheme, QuestionView } from '../components/QuestionView';
-import { shareLink } from '../state';
+import { shareLink, writeHash } from '../state';
 import { ReportProblem } from '../components/ReportProblem';
 import type { SavedSet } from '../saved';
 import { ClearSet, type Clear } from '../components/ClearSet';
@@ -35,10 +35,12 @@ interface Props {
   onGenerate: () => void;
   onRegenerate: (i: number) => void;
   onPresent: (i: number) => void;
+  /** Open the page for checking students' homework codes. */
+  onCheckHomework: () => void;
   clear: Clear;
 }
 
-export function BuilderView({ options, questions, locked, edit, saved, onOptions, onGenerate, onRegenerate, onPresent, clear }: Props) {
+export function BuilderView({ options, questions, locked, edit, saved, onOptions, onGenerate, onRegenerate, onPresent, onCheckHomework, clear }: Props) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState<string | null>(null);
   const marks = questions.reduce((s, q) => s + q.marks, 0);
@@ -81,6 +83,17 @@ export function BuilderView({ options, questions, locked, edit, saved, onOptions
     }
   };
 
+  const [hwCopied, setHwCopied] = useState(false);
+  const setHomework = async () => {
+    const url = `${location.origin}${location.pathname}${writeHash({ view: 'practice', codes: questions.map((q) => q.code), index: 0, options, hw: true })}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setHwCopied(true);
+      setTimeout(() => setHwCopied(false), 3000);
+    } catch {
+      prompt('Copy this homework link:', url);
+    }
+  };
   const copy = async (q: Question) => {
     const url = shareLink('board', [q.code], options);
     try {
@@ -118,6 +131,15 @@ export function BuilderView({ options, questions, locked, edit, saved, onOptions
               </p>
               {restore ?? <ClearSet count={questions.length} clear={clear} />}
             </div>
+            <p className="homework-bar">
+              <button type="button" onClick={setHomework}>
+                {hwCopied ? 'Homework link copied' : 'Set as homework'}
+              </button>
+              <span>Students practise with marking and get a completion code for you.</span>
+              <button type="button" className="link" onClick={onCheckHomework}>
+                Check homework codes
+              </button>
+            </p>
             {questions.map((q, i) => {
               const isLocked = locked.has(q.code);
               return (

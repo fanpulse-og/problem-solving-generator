@@ -3,6 +3,7 @@ import { lineIssues } from './arithmetic';
 import { Rng, freshSeed } from './rng';
 import type { Calc, Level, Question, StyleId, Strand, Template, Tier } from './types';
 import { LEVELS, TIERS, levelsFor } from './types';
+import { inPaperOrder } from './difficulty';
 
 // Raising this only affects codes that used to fail: earlier attempts, and so existing questions, are unchanged.
 const MAX_ATTEMPTS = 500;
@@ -177,20 +178,17 @@ function freshSeedFrom(rng: Rng): string {
     .padStart(6, '0');
 }
 
-const levelOrder = (q: Question) => LEVELS.findIndex((l) => l.id === q.level);
-/** Stable sort into foundational → core → stretch, keeping the order within each level. */
-const byLevel = (qs: Question[]) => qs.map((q, i) => ({ q, i })).sort((a, b) => levelOrder(a.q) - levelOrder(b.q) || a.i - b.i).map((x) => x.q);
 export const totalMarks = (qs: Question[]) => qs.reduce((s, q) => s + q.marks, 0);
 
 /**
- * A new set that keeps the locked questions. In "marks" mode it aims for the
+ * A new set that keeps the locked questions, easy to hard by each question's usual grade (as in a paper). In "marks" mode it aims for the
  * target total of marks (within 1–2 marks), choosing questions level by level.
  */
 export function buildSet(all: Template[], o: SetOptions, setSeed = freshSeed(), locked: Question[] = []): Question[] {
   const avoid = locked.map((q) => q.key);
   if (o.target !== 'marks') {
     const need = Math.max(0, o.count - locked.length);
-    return byLevel([...locked, ...(need ? generateSet(all, { ...o, count: need }, setSeed, avoid) : [])]);
+    return inPaperOrder([...locked, ...(need ? generateSet(all, { ...o, count: need }, setSeed, avoid) : [])]);
   }
   const target = Math.max(1, (o.marks ?? 30) - totalMarks(locked));
   // A generous pool (questions are worth 1–6 marks), then pick round-robin across the levels.
@@ -207,7 +205,7 @@ export function buildSet(all: Template[], o: SetOptions, setSeed = freshSeed(), 
       total += q.marks;
     }
   }
-  return byLevel([...locked, ...chosen]);
+  return inPaperOrder([...locked, ...chosen]);
 }
 
 /** One more question for the set: at the level with the fewest questions so far, not repeating any. */

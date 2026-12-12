@@ -1158,7 +1158,8 @@ button.add-one {
   gap: 0.5rem;
   margin: 1.25rem 0 0;
 }
-.trust span {
+.trust span,
+.trust li {
   padding: 0.2rem 0.75rem;
   border-radius: 999px;
   background: var(--brand-soft);
@@ -1166,7 +1167,8 @@ button.add-one {
   font-size: 0.85rem;
   font-weight: 600;
 }
-.trust span::before {
+.trust span::before,
+.trust li::before {
   content: '✓ ';
 }
 .hero-actions {
@@ -3463,4 +3465,374 @@ dialog.report-dialog::backdrop {
   a.coffee .wide-only {
     display: none;
   }
+}
+
+/* How hard a question or topic usually is: "Grade 6", "Grades 3–7", "Harder". */
+.grade-badge {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid #b9cdea;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.q-meta {
+  margin: 0 0 0.5rem;
+}
+.topic-card .grade-badge {
+  align-self: flex-start;
+}
+.grade-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+}
+.grade-filter > span {
+  color: var(--ink-soft);
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+.grade-filter button {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--field);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.grade-filter button[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+/* The home page's promise: a list of chips, lined up with the greeting. */
+ul.trust {
+  padding: 0;
+  list-style: none;
+}
+.greet .promise {
+  justify-content: flex-start;
+  margin-top: 0.75rem;
+}
+
+/* Step-by-step reveal in practice. */
+.board-solution .step-count {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+.step-tip {
+  margin: 0.75rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+/* Method cards: how to answer a kind of question (topic pages, and folded in practice). */
+.method-card {
+  margin: 1rem 0 1.5rem;
+  padding: 0.9rem 1.1rem 0.6rem;
+  border: 1px solid #b9cdea;
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--brand-soft);
+}
+.method-card h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.15rem;
+}
+.method-card ol {
+  margin: 0;
+  padding-left: 1.3rem;
+}
+.method-card li {
+  margin: 0.25rem 0;
+  line-height: 1.5;
+}
+.method-watch {
+  margin: 0.6rem 0 0.3rem;
+}
+.method-fold {
+  margin: 0.75rem 0 0;
+}
+.method-fold > summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-weight: 600;
+}
+.method-fold .method-card {
+  margin-top: 0.5rem;
+}
+
+/* My progress */
+.sec-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.progress-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+.progress-summary p {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: var(--paper);
+  text-align: center;
+}
+.progress-summary strong {
+  font-size: 1.4rem;
+}
+.progress-summary span,
+.muted {
+  color: var(--ink-soft);
+}
+.progress-next,
+.progress-strong,
+.progress-grades,
+.progress-empty {
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: var(--paper);
+}
+.progress-next h2,
+.progress-strong h2,
+.progress-grades h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.15rem;
+}
+.progress-next ul {
+  margin: 0 0 0.8rem;
+  padding-left: 1.2rem;
+}
+.progress-grades ul {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+.progress-grades li {
+  display: grid;
+  grid-template-columns: 7rem 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.35rem 0;
+}
+.checklist-head {
+  margin: 1.75rem 0 0.4rem;
+  font-size: 1.25rem;
+}
+.checklist-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+}
+.rag {
+  display: inline-block;
+  min-width: 6.5rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+}
+.rag-good { background: #dcf3e4; color: #1d5e37; }
+.rag-ok { background: #fdf0d2; color: #7a4d00; }
+.rag-low { background: #fbe0de; color: #8f1d17; }
+.rag-none { background: #eef1f5; color: var(--ink-soft); }
+.strand-block > h3 {
+  margin: 1rem 0 0.4rem;
+}
+.checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.checklist li {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid #edf0f4;
+}
+.checklist button {
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--field);
+  border-radius: 999px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  .checklist li {
+    grid-template-columns: auto 1fr auto;
+  }
+  .checklist li .muted {
+    display: none;
+  }
+}
+.progress-carry,
+.progress-move {
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid #b9cdea;
+  border-radius: 14px;
+  background: var(--brand-soft);
+}
+.progress-move {
+  border-color: #e2e8f0;
+  background: var(--paper);
+}
+.progress-move h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.15rem;
+}
+.progress-carry p,
+.progress-move p {
+  margin: 0 0 0.6rem;
+}
+
+/* Starter of the day */
+.today-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin: 1.25rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: var(--paper);
+}
+.today-card h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+}
+.today-card p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+.today-card > div:first-child {
+  flex: 1 1 18rem;
+}
+.today-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Homework and challenges */
+.task-banner {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  font-weight: 600;
+}
+.challenge-result {
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  background: #eef1f5;
+}
+.challenge-result.win {
+  background: #dcf3e4;
+}
+.homework-done {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid #b9cdea;
+  border-radius: 12px;
+  background: var(--brand-soft);
+  text-align: left;
+}
+.homework-done h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+}
+.homework-done input,
+.homework-paste textarea {
+  font: inherit;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+}
+.hw-code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.95rem;
+  word-break: break-all;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  background: var(--paper);
+  user-select: all;
+}
+.homework-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  margin: 0 0 1rem;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+.homework-how {
+  margin: 1rem 0;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: var(--paper);
+}
+.homework-how h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+}
+.homework-paste {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.homework-paste textarea {
+  width: 100%;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.85rem;
+}
+.homework-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--paper);
+}
+.homework-table th,
+.homework-table td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+.homework-table tr.bad td {
+  background: #fbe0de;
+}
+.paper-estimate {
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  background: #eef4ff;
+}
+.paper-estimate .small {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
 }

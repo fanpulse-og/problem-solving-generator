@@ -9,9 +9,14 @@ import { dirname, join } from 'node:path';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MarkScheme, QuestionView } from '../src/components/QuestionView';
+import { MethodCard } from '../src/components/MethodCard';
+import { METHODS } from '../src/content/methods';
+import { gradeRange, gradeText, inPaperOrder, shownGrade } from '../src/engine/difficulty';
 import { buildQuestion } from '../src/engine/generate';
+import { marking, readNumbers } from '../src/engine/practice';
+import { MathText } from '../src/components/Math';
 import { TEMPLATES } from '../src/engine/registry';
-import { LEVELS, STRANDS, isALevel, levelsFor, type Question, type Template, type Tier } from '../src/engine/types';
+import { LEVELS, STRANDS, isALevel, levelsFor, type Level, type Question, type Template, type Tier } from '../src/engine/types';
 
 const SITE = 'https://mathsproblemsolving.uk';
 const NAME = 'Maths Problem Solving';
@@ -68,7 +73,17 @@ const PAGE_CSS = `
 .seo{max-width:52rem;margin:0 auto;padding:1.5rem 16px 3rem}
 .seo h1{font-size:1.9rem;line-height:1.2;margin:.4rem 0 .6rem}
 .seo h2{font-size:1.3rem;margin:2rem 0 .6rem}
+.seo .trust{justify-content:flex-start;margin:.25rem 0 1rem}
+.checklist-table{width:100%;border-collapse:collapse;margin:.5rem 0 1rem;font-size:.95rem;background:#fff}
+.checklist-table th,.checklist-table td{border:1px solid #cbd5e1;padding:.4rem .5rem;text-align:left;vertical-align:top}
+.checklist-table thead th{background:#eff4ff}
+.checklist-table .rag-col{width:2.2rem;text-align:center}
+.checklist-table thead .rag-col:nth-last-child(3){background:#fbe0de}.checklist-table thead .rag-col:nth-last-child(2){background:#fdf0d2}.checklist-table thead .rag-col:last-child{background:#dcf3e4}
+@media print{.topbar,.crumbs,.seo-foot,.no-print,.trust{display:none!important}.seo{max-width:none;padding:0}.checklist-table{font-size:10pt}.checklist-table a{color:inherit;text-decoration:none}h2{break-after:avoid}tr{break-inside:avoid}}
 .seo h3{font-size:1.05rem;margin:1.2rem 0 .3rem}
+.try-row{margin:.5rem 0}.try-row input{font:inherit;padding:.35rem .5rem;border:1px solid var(--field);border-radius:8px;width:11rem;max-width:100%}
+.try-result.ok{color:#1d6b3a;font-weight:600}.try-result.no{color:#8f1d17}.try-result{display:inline-block;margin-left:.3rem}
+.try-one button.go{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600;cursor:pointer;font:inherit;font-weight:600}
 .seo .lead{font-size:1.05rem;color:var(--ink-soft);margin:0 0 1rem}
 .crumbs{font-size:.85rem;color:var(--ink-soft);margin:0}
 .crumbs a,.seo-list a,.seo-foot a{color:var(--accent)}
@@ -91,6 +106,8 @@ interface Page {
   description: string;
   crumbs: [name: string, path: string][];
   body: string;
+  /** More schema.org objects for the page, beside the breadcrumbs. */
+  ld?: object[];
 }
 
 function html(p: Page): string {
@@ -120,7 +137,7 @@ function html(p: Page): string {
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="/assets/${cssFile}" />
     <style>${PAGE_CSS}</style>
-    <script type="application/ld+json">${JSON.stringify(ld)}</script>
+    <script type="application/ld+json">${JSON.stringify(p.ld ? [ld, ...p.ld] : ld).replace(/</g, '\\u003c')}</script>
     <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "530e1943251844e3be049b83e1221a29"}'></script>
   </head>
   <body>
@@ -137,7 +154,7 @@ function html(p: Page): string {
 ${p.body}
         <footer class="seo-foot">
           <p>Browse: ${TIER_ORDER.map((t) => `<a href="${tierPath(t)}">${TIER[t].name}</a>`).join(' · ')}</p>
-          <p><a href="/">${NAME}</a> is free, with no ads and no sign-up. <a href="/privacy.html">Privacy</a>. Not affiliated with Pearson Edexcel.</p>
+          <p><a href="/">${NAME}</a> is free, with no ads and no sign-up. Every question is original and <a href="/about.html#checks">checked before it goes live</a>. <a href="/about.html">About</a> · <a href="/privacy.html">Privacy</a>. Not affiliated with Pearson Edexcel.</p>
         </footer>
       </main>
     </div>
@@ -159,6 +176,60 @@ function typeList(ts: Template[]): string {
     .join('')}</ul>`;
 }
 
+/** The grades a GCSE question type covers, over both tiers (Foundation caps at 5); null for KS3-only and A-level. */
+function gradesOf(t: Template): [number, number] | null {
+  const rs = (['F', 'H'] as const).filter((x) => t.tiers.includes(x)).map((x) => gradeRange([{ id: t.id, levels: levelsFor(t, x).filter((l) => l !== 'skill') }], x)).filter((r): r is [number, number] => r !== null);
+  return rs.length ? [Math.min(...rs.map((r) => r[0])), Math.max(...rs.map((r) => r[1]))] : null;
+}
+
+/**
+ * One sample question to answer on the page and have marked, if a sample has
+ * every part marked automatically. The marking data goes in the page; a small
+ * script reads typed numbers the way practice mode does for everyday answers
+ * (fractions, standard form, units), and shows the type's own mistake notes.
+ */
+function tryOne(qs: Question[]): string | null {
+  const q = qs.find((x) => x.answers.length <= 4 && x.answers.every((a) => marking(a.text).kind === 'numbers'));
+  if (!q) return null;
+  let listed: { part?: number; value: number | number[] | string; say: string }[] = [];
+  try {
+    listed = q.template.mistakes?.(q.vars) ?? [];
+  } catch {
+    listed = [];
+  }
+  const parts = q.answers.map((a, i) => {
+    const m = marking(a.text) as { values: number[]; ordered: boolean };
+    const mistakes = listed
+      .filter((k) => (k.part ?? 0) === i)
+      .map((k) => ({ v: typeof k.value === 'number' ? [k.value] : typeof k.value === 'string' ? (readNumbers(k.value, true) ?? []) : k.value, say: render(<MathText text={k.say} />) }))
+      .filter((k) => k.v.length);
+    return { v: m.values, o: m.ordered, m: mistakes };
+  });
+  const label = (i: number) => (q.answers.length === 1 ? 'Your answer' : `Part (${String.fromCharCode(97 + i)})`);
+  return `<form class="sample try-one" data-mark="${esc(JSON.stringify(parts))}">
+          ${render(<QuestionView q={q} />)}
+          ${q.answers.map((_, i) => `<p class="try-row"><label>${label(i)} <input inputmode="decimal" autocomplete="off" name="a${i}" /></label> <span class="try-result" aria-live="polite"></span></p>`).join('')}
+          <p class="cta"><button type="submit" class="button-link go">Check my answer</button> <a class="button-link" href="${appLink('practice', { q: q.code })}">Practise more like this</a></p>
+          <details><summary>Show the worked mark scheme</summary>${render(<MarkScheme q={q} />)}</details>
+        </form>`;
+}
+
+/** Marks the "Try one now" question: a cut-down copy of practice mode's number reading. */
+const TRY_SCRIPT = `document.querySelectorAll('form.try-one').forEach(function(f){var parts=JSON.parse(f.dataset.mark);function read(t){t=t.replace(/[\u2212\u2013]/g,'-').replace(/(\\d)[ ,](?=\\d{3}(?!\\d))/g,'$1').toLowerCase();var out=[];t=t.replace(/(-?\\d+(?:\\.\\d+)?)\\s*(?:\u00d7|x|\\*)\\s*10\\s*\\^\\s*(-?\\d+)/g,function(_,a,b){out.push({i:arguments[3],v:a*Math.pow(10,b)});return ' '.repeat(_.length)});t=t.replace(/(-?)(\\d+)\\s+(\\d+)\\s*\\/\\s*(\\d+)/g,function(_,s,w,n,d,i){out.push({i:i,v:(s?-1:1)*(+w+n/d)});return ' '.repeat(_.length)});t=t.replace(/(-?\\d+)\\s*\\/\\s*(\\d+)/g,function(_,n,d,i){out.push({i:i,v:n/d});return ' '.repeat(_.length)});t.replace(/-?\\d+(?:\\.\\d+)?/g,function(m,i){out.push({i:i,v:+m})});return out.sort(function(a,b){return a.i-b.i}).map(function(x){return x.v})}function same(a,b){return Math.abs(a-b)<=1e-9*Math.max(1,Math.abs(b))}function match(g,w,o){if(g.length!==w.length)return false;if(!o){g=g.slice().sort(function(a,b){return a-b});w=w.slice().sort(function(a,b){return a-b})}return g.every(function(x,i){return same(x,w[i])})}f.addEventListener('submit',function(e){e.preventDefault();parts.forEach(function(p,i){var box=f.elements['a'+i],out=box.closest('.try-row').querySelector('.try-result'),g=read(box.value);if(!box.value.trim()){out.className='try-result';out.textContent='';return}if(match(g,p.v,p.o)){out.className='try-result ok';out.textContent='\u2713 Correct';return}var k=p.m.find(function(k){return !match(k.v,p.v,p.o)&&match(g,k.v,p.o)});out.className='try-result no';out.innerHTML=k?'Not quite. '+k.say:'Not quite. Check your working, or open the mark scheme below.'})})});`;
+
+/** Short answers to what people search about a topic: what, which grade, and how to practise. */
+function faqFor(t: Template, where: string, grades: [number, number] | null): [string, string][] {
+  const topic = lowerFirst(t.title);
+  const method = METHODS[t.id];
+  const plain = (x: string) => x.replace(/\$([^$]*)\$/g, '$1').replace(/\\(times|div|cdot)/g, (_, w: string) => ({ times: '×', div: '÷', cdot: '·' })[w] ?? '').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2').replace(/[{}\\]/g, '');
+  return [
+    ...(method ? [[`How do you answer ${topic} questions?`, method.steps.map(plain).join(' ')] as [string, string]] : []),
+    ...(grades ? [[`What grade are ${topic} questions?`, `On ${where} papers they usually sit at about ${gradeText(grades).toLowerCase()}. The easier versions here are lower and the extension versions higher.`] as [string, string]] : []),
+    [`Where can I practise ${topic} questions for free?`, `Here: the generator makes unlimited ${topic} questions with new numbers each time. Type your answers to have them marked straight away, see the worked mark scheme, or print a worksheet with answers. It is free, with no login.`],
+    [`Are these real exam questions?`, `No. Every question is written from scratch in the style of Edexcel exam questions, so you can practise without using up past papers. The site is not affiliated with any exam board.`],
+  ];
+}
+
 function typePage(t: Template): Page {
   const tier = topTier(t);
   const calc = t.calculator === 'either' ? 'non-calc' : t.calculator;
@@ -167,18 +238,24 @@ function typePage(t: Template): Page {
   const where = isALevel(tier) ? TIER[tier].name : t.tiers.includes('H') && t.tiers.length === 1 ? 'GCSE Higher' : 'GCSE';
   const topic = lowerFirst(t.title);
   const related = at(tier).filter((x) => x.strand === t.strand && x.id !== t.id);
+  const grades = gradesOf(t);
+  const grade = (q: Question) => shownGrade(t.id, q.level, tier);
+  const tryIt = tryOne(samples.map(([, q]) => q));
+  const faq = faqFor(t, where, grades);
   const body = `
         <h1>${esc(t.title)}: ${where} questions with mark schemes</h1>
         <p class="lead">Free Edexcel-style ${esc(t.strand)} questions on ${esc(topic)}, for ${tierNames(t)}. Each one has a full worked mark scheme, and the generator makes new versions with different numbers every time.</p>
-        <ul class="facts"><li>${esc(t.strand)}</li><li>${esc(t.subtopic)}</li><li>${tierNames(t)}</li><li>${calcWord(t)}</li></ul>
+        <p class="trust"><span>Unlimited questions</span><span>Marked instantly</span><span>Free forever</span><span>No login</span></p>
+        <ul class="facts"><li>${esc(t.strand)}</li><li>${esc(t.subtopic)}</li><li>${tierNames(t)}</li><li>${calcWord(t)}</li>${grades ? `<li>${gradeText(grades)}</li>` : ''}</ul>
         <p class="cta">
           <a class="button-link go" href="${appLink('worksheet', { q: codes, t: t.title })}">Make a printable worksheet</a>
           <a class="button-link" href="${appLink('board', { q: codes })}">Show on the board</a>
           <a class="button-link" href="${appLink('practice', { q: codes })}">Practise and check answers</a>
         </p>
-${samples
+${tryIt ? `        <h2>Try one now</h2>\n        ${tryIt}\n` : ''}${METHODS[t.id] ? `        ${render(<MethodCard id={t.id} title={`How to answer ${topic} questions`} />)}
+` : ''}${samples
   .map(
-    ([label, q]) => `        <h2>${label} question (${TIER[tier].name})</h2>
+    ([label, q]) => `        <h2>${label} question (${TIER[tier].name}${grade(q) ? `, grade ${grade(q)}` : ''})</h2>
         <div class="sample">
           ${render(<QuestionView q={q} />)}
           <details><summary>Show the worked mark scheme</summary>${render(<MarkScheme q={q} />)}</details>
@@ -187,10 +264,26 @@ ${samples
   .join('\n')}
         <h2>Want different numbers?</h2>
         <p>These are samples. <a href="${appLink('build', { tier, strands: t.strand, topics: t.subtopic })}">Open the generator on ${esc(t.subtopic)}</a> to get fresh questions, pick the difficulty, and print a worksheet with an answer sheet.</p>
-${related.length ? `        <h2>More ${TIER[tier].name} ${esc(t.strand)} questions</h2>\n        ${typeList(related)}` : ''}`;
+        <h2>Questions people ask</h2>
+${faq.map(([q, a]) => `        <h3>${esc(q)}</h3>\n        <p>${esc(a)}</p>`).join('\n')}
+${related.length ? `        <h2>More ${TIER[tier].name} ${esc(t.strand)} questions</h2>\n        ${typeList(related)}` : ''}${tryIt ? `\n        <script>${TRY_SCRIPT}</script>` : ''}`;
   return {
+    ld: [
+      {
+        '@type': 'LearningResource',
+        name: `${t.title}: ${where} questions with mark schemes`,
+        learningResourceType: ['Practice questions', 'Worksheet', 'Mark scheme'],
+        educationalLevel: tierNames(t),
+        teaches: `${t.strand}: ${t.subtopic}`,
+        inLanguage: 'en-GB',
+        isAccessibleForFree: true,
+        url: SITE + typePath(t),
+        provider: { '@type': 'Organization', name: NAME, url: SITE },
+      },
+      { '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    ],
     path: typePath(t),
-    title: `${t.title}: ${where} questions with mark schemes | ${NAME}`,
+    title: `${t.title}: ${where} questions${grades ? ` (${gradeText(grades).toLowerCase()})` : ''} with mark schemes | ${NAME}`,
     description: `Free ${where} maths questions on ${topic}, Edexcel style, each with a worked mark scheme. Print a worksheet or generate new questions with different numbers.`,
     crumbs: [[TIER[tier].name, tierPath(tier)], [t.strand, strandPath(tier, t.strand)], [t.title, typePath(t)]],
     body,
@@ -209,7 +302,8 @@ function tierPage(tier: Tier): Page {
           <a class="button-link go" href="${appLink('build', { tier })}">Build a set of ${name} questions</a>
           <a class="button-link" href="/">How it works</a>
         </p>
-${strandsAt(tier)
+${isALevel(tier) ? '' : `        <p><a href="${checklistPath(tier)}">Printable ${name} revision checklist</a></p>\n`}${gradesAt(tier).length ? `        <p><strong>By grade:</strong> ${gradesAt(tier).map((g) => `<a href="${gradePath(tier, g)}">Grade ${g}</a>`).join(' · ')}</p>
+` : ''}${strandsAt(tier)
   .map((s) => `        <h2><a href="${strandPath(tier, s)}">${name} ${esc(s)}</a></h2>\n        ${typeList(ts.filter((t) => t.strand === s))}`)
   .join('\n')}`;
   return {
@@ -242,7 +336,96 @@ ${subs.map((sub) => `        <h2>${esc(sub)}</h2>\n        <ul class="seo-list">
   };
 }
 
-const pages: Page[] = [...TIER_ORDER.flatMap((tier) => [tierPage(tier), ...strandsAt(tier).map((s) => strandPage(tier, s))]), ...TEMPLATES.map(typePage)];
+/** GCSE question types with a version at this grade, each with that version's level. */
+function atGrade(tier: Tier, g: number): [Template, Level][] {
+  return at(tier).flatMap((t) => {
+    const level = levelsFor(t, tier).find((l) => shownGrade(t.id, l, tier) === g);
+    return level ? [[t, level] as [Template, Level]] : [];
+  });
+}
+const gradePath = (tier: Tier, g: number) => `/${TIER[tier].slug}/grade-${g}/`;
+/** The grades that get a page: at least three kinds of question. */
+const gradesAt = (tier: Tier) => (tier === 'F' || tier === 'H' ? [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((g) => atGrade(tier, g).length >= 3) : []);
+
+function gradePage(tier: Tier, g: number): Page {
+  const { name } = TIER[tier];
+  const found = atGrade(tier, g);
+  // A mixed set: the strands take turns, so it isn't all algebra.
+  const byStrand = STRANDS.map((st) => found.filter(([t]) => t.strand === st)).filter((xs) => xs.length);
+  const mixed = Array.from({ length: Math.max(...byStrand.map((xs) => xs.length)) }, (_, i) => byStrand.flatMap((xs) => (xs[i] ? [xs[i]] : []))).flat();
+  const set = mixed.slice(0, 12).map(([t, level], i) => buildQuestion(t, level, tier, t.calculator === 'either' ? 'calc' : t.calculator, `grade${g}-${i}`));
+  const others = gradesAt(tier).filter((x) => x !== g);
+  const body = `
+        <h1>${name} grade ${g} maths questions</h1>
+        <p class="lead">Free ${name} problem-solving questions at about grade ${g}, each with a full worked mark scheme. Practise them with instant marking, or open any topic for unlimited questions with new numbers.</p>
+        <p class="trust"><span>Unlimited questions</span><span>Marked instantly</span><span>Free forever</span><span>No login</span></p>
+        <p class="cta">
+          <a class="button-link go" href="${appLink('practice', { q: set.map((q) => q.code).join(','), tier, t: `${name} grade ${g}` })}">Practise a grade ${g} set</a>
+          <a class="button-link" href="${appLink('worksheet', { q: set.map((q) => q.code).join(','), tier, t: `${name} grade ${g}` })}">Print it as a worksheet</a>
+        </p>
+        <h2>Grade ${g} topics (${found.length})</h2>
+        ${typeList(found.map(([t]) => t))}
+        <p>Grades are a guide, from where each kind of question usually appears on exam papers. ${tier === 'F' ? 'A Foundation paper awards up to grade 5.' : ''}</p>
+${others.length ? `        <h2>Other grades</h2>
+        <p>${others.map((x) => `<a href="${gradePath(tier, x)}">Grade ${x}</a>`).join(' · ')}</p>` : ''}`;
+  return {
+    path: gradePath(tier, g),
+    title: `${name} grade ${g} maths questions with answers | ${NAME}`,
+    description: `Free ${name} grade ${g} maths questions: ${list(found.slice(0, 5).map(([t]) => lowerFirst(t.title)))}${found.length > 5 ? ' and more' : ''}. Worked mark schemes, instant marking, no sign-up.`,
+    crumbs: [[name, tierPath(tier)], [`Grade ${g}`, gradePath(tier, g)]],
+    body,
+  };
+}
+
+const checklistPath = (tier: Tier) => `/${TIER[tier].slug}/revision-checklist/`;
+
+/** Every topic at a level, as a red-amber-green checklist to print; each row links to practice on that topic. */
+function checklistPage(tier: Tier): Page {
+  const { name } = TIER[tier];
+  const ts = at(tier).filter((t) => levelsFor(t, tier).some((l) => l !== 'skill'));
+  const rows = strandsAt(tier)
+    .map((strand) => {
+      const subs = [...new Set(ts.filter((t) => t.strand === strand).map((t) => t.subtopic))];
+      return `        <h2>${esc(strand)}</h2>
+        <table class="checklist-table">
+          <thead><tr><th scope="col">Topic</th><th scope="col">Includes</th>${(tier === 'F' || tier === 'H') ? '<th scope="col">Grades</th>' : ''}<th scope="col" class="rag-col">R</th><th scope="col" class="rag-col">A</th><th scope="col" class="rag-col">G</th></tr></thead>
+          <tbody>
+${subs
+  .map((sub) => {
+    const group = ts.filter((t) => t.strand === strand && t.subtopic === sub);
+    const r = gradeRange(group.map((t) => ({ id: t.id, levels: levelsFor(t, tier).filter((l) => l !== 'skill') })), tier);
+    // Six questions on the topic, easy to hard; "New set" in practice keeps to the topic after that.
+    const levels = levelsFor(group[0], tier).filter((l) => l !== 'skill');
+    const qs = inPaperOrder(Array.from({ length: 6 }, (_, i) => {
+      const t = group[i % group.length];
+      const ls = levelsFor(t, tier).filter((l) => l !== 'skill');
+      return buildQuestion(t, ls[Math.floor(i / group.length) % ls.length] ?? levels[0], tier, t.calculator === 'either' ? 'calc' : t.calculator, `check${i}`);
+    }));
+    return `            <tr><th scope="row"><a href="${appLink('practice', { q: qs.map((q) => q.code).join(','), tier, strands: strand, topics: sub, t: sub })}">${esc(sub)}</a></th><td>${group.map((t) => `<a href="${typePath(t)}">${esc(t.title)}</a>`).join(', ')}</td>${r ? `<td>${r[0] === r[1] ? r[0] : `${r[0]}–${r[1]}`}</td>` : (tier === 'F' || tier === 'H') ? '<td></td>' : ''}<td class="rag-col"></td><td class="rag-col"></td><td class="rag-col"></td></tr>`;
+  })
+  .join('\n')}
+          </tbody>
+        </table>`;
+    })
+    .join('\n');
+  const body = `
+        <h1>${name} maths revision checklist</h1>
+        <p class="lead">Every ${name} topic on one page. Tick red, amber or green for how confident you feel, then practise the reds first: each topic name opens unlimited questions on it, marked instantly.</p>
+        <p class="cta no-print"><button type="button" class="button-link go" onclick="window.print()">Print this checklist</button> <a class="button-link" href="/#/progress?tier=${tier}">See your progress</a></p>
+${rows}`;
+  return {
+    path: checklistPath(tier),
+    title: `${name} maths revision checklist (printable) | ${NAME}`,
+    description: `A free printable ${name} maths revision checklist: every topic with red, amber and green boxes, and a link to unlimited practice questions on each.`,
+    crumbs: [[name, tierPath(tier)], ['Revision checklist', checklistPath(tier)]],
+    body,
+  };
+}
+
+const pages: Page[] = [
+  ...TIER_ORDER.flatMap((tier) => [tierPage(tier), ...strandsAt(tier).map((s) => strandPage(tier, s)), ...gradesAt(tier).map((g) => gradePage(tier, g)), ...(isALevel(tier) ? [] : [checklistPage(tier)])]),
+  ...TEMPLATES.map(typePage),
+];
 
 for (const p of pages) {
   const file = join(DIST, p.path, 'index.html');
@@ -250,7 +433,7 @@ for (const p of pages) {
   writeFileSync(file, html(p));
 }
 
-const urls = ['/', ...pages.map((p) => p.path), '/privacy.html'];
+const urls = ['/', ...pages.map((p) => p.path), '/about.html', '/privacy.html'];
 writeFileSync(
   join(DIST, 'sitemap.xml'),
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}${u}</loc><lastmod>${TODAY}</lastmod></url>`).join('\n')}\n</urlset>\n`,

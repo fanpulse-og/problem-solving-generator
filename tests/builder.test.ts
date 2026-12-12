@@ -2,10 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { addOne, buildSet, totalMarks } from '../src/engine/generate';
 import { TEMPLATES } from '../src/engine/registry';
 import { DEFAULT_OPTIONS } from '../src/state';
-import type { Tier } from '../src/engine/types';
+import { STRANDS, TIERS, type Question, type Tier } from '../src/engine/types';
+import { difficulty } from '../src/engine/difficulty';
 
-const levelIndex = { skill: 0, foundational: 1, core: 2, stretch: 3 } as const;
-const inLevelOrder = (qs: { level: keyof typeof levelIndex }[]) => qs.every((q, i) => i === 0 || levelIndex[qs[i - 1].level] <= levelIndex[q.level]);
+/** Easy to hard by each question's usual grade, as in a paper. */
+const inLevelOrder = (qs: Question[]) => qs.every((q, i) => i === 0 || difficulty(qs[i - 1]) <= difficulty(q));
+
+describe('every kind of set runs easy to hard', () => {
+  it.each(TIERS.map((t) => t.id))('%s: quick sets, topic sets and sets built to a mark total', (tier) => {
+    const tries = [
+      { ...DEFAULT_OPTIONS, tier, count: 12 },
+      { ...DEFAULT_OPTIONS, tier, target: 'marks' as const, marks: 40 },
+      ...STRANDS.map((strand) => ({ ...DEFAULT_OPTIONS, tier, strands: [strand], count: 8 })),
+    ];
+    tries.forEach((o, k) => {
+      for (let i = 0; i < 5; i++) {
+        const set = buildSet(TEMPLATES, o, `order${k}.${i}`);
+        expect(inLevelOrder(set), `${tier} set ${k}: ${set.map((q) => `${q.template.id}.${q.level} ${difficulty(q)}`).join(', ')}`).toBe(true);
+      }
+    });
+  });
+});
 
 describe('editing a set', () => {
   it('locked questions are kept, in the set and not repeated, when the set is generated again', () => {
@@ -51,5 +68,18 @@ describe('editing a set', () => {
       expect(counts[q.level]).toBe(Math.min(before.f, before.c, before.s));
       set = [...set, q];
     }
+  });
+});
+
+describe('rough grade on a paper', () => {
+  it('rises with the score and stays within the tier', async () => {
+    const { roughGrade } = await import('../src/engine/difficulty');
+    expect(roughGrade('H', 90)).toBe(9);
+    expect(roughGrade('H', 50)).toBe(6);
+    expect(roughGrade('H', 5)).toBeNull();
+    expect(roughGrade('F', 100)).toBe(5);
+    expect(roughGrade('F', 40)).toBe(3);
+    expect(roughGrade('Y12', 90)).toBeNull();
+    for (const tier of ['F', 'H'] as const) for (let p = 1; p <= 100; p++) expect(roughGrade(tier, p) ?? 0).toBeGreaterThanOrEqual(roughGrade(tier, p - 1) ?? 0);
   });
 });

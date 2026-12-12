@@ -3,11 +3,16 @@ import type { Question, Tier } from '../engine/types';
 import { MarkScheme, QuestionView } from '../components/QuestionView';
 import { MathText } from '../components/Math';
 import { partLabel } from '../engine/labels';
+import { questionBadge, roughGrade } from '../engine/difficulty';
+import { MethodCard } from '../components/MethodCard';
+import { METHODS } from '../content/methods';
 import { diagnose, isCorrect, marking } from '../engine/practice';
 import { ReportProblem } from '../components/ReportProblem';
 import { LevelTabs } from '../components/LevelTabs';
 import { Icon } from '../components/Icon';
-import type { QuestionState, Resume } from '../progress';
+import { dayKey, type QuestionState, type Resume } from '../progress';
+import { DEFAULT_OPTIONS, writeHash } from '../state';
+import { NAME_MAX, challengeParam, challengeResult, completionCode, setPrint, type Challenge } from '../engine/share';
 
 interface Props {
   questions: Question[];
@@ -32,6 +37,10 @@ interface Props {
   resume: Resume | null;
   /** Remember where the student is in this set (null once it is finished). */
   onSave: (s: { codes: string[]; index: number; state: QuestionState[]; left: number | null } | null) => void;
+  /** A friend's score to beat, from a challenge link. */
+  challenge?: Challenge | null;
+  /** Set as homework: ask for a name at the end and give a completion code. */
+  homework?: boolean;
 }
 
 type Result = 'right' | 'wrong';
@@ -71,13 +80,28 @@ function useCountdown(minutes: number, key: string, startLeft: number | null) {
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 // The parent gives each set its own instance (keyed by its codes), so a new set starts fresh.
-export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minutes, title, onRecord, onSession, onGo, resume, onSave }: Props) {
+export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minutes, title, onRecord, onSession, onGo, resume, onSave, challenge = null, homework = false }: Props) {
   const codes = questions.map((q) => q.code).join();
   // The saved place, if it belongs to this set and still fits its questions.
   const [saved] = useState(() => (resume && resume.codes.join() === codes && resume.state.length === questions.length && resume.state.every((s, i) => s.results.length === questions[i].answers.length) ? resume : null));
   const [index, setIndex] = useState(() => (saved ? Math.min(saved.index, questions.length - 1) : 0));
   const [progress, setProgress] = useState<Progress[]>(() => (saved ? saved.state : questions.map(blank)));
   const [done, setDone] = useState(false);
+  // Time taken, for challenges: from opening the set to finishing it.
+  const began = useRef(Date.now());
+  const [seconds, setSeconds] = useState(0);
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = async (what: string, textToCopy: string) => {
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopied(what);
+      window.setTimeout(() => setCopied(null), 2500);
+    } catch {
+      window.prompt('Copy this:', textToCopy);
+    }
+  };
   const [startTier, setStartTier] = useState<Tier>(tier);
   const left = useCountdown(minutes, codes, saved?.left ?? null);
   // Questions already counted in the student's scores (a saved set's finished ones were), and whether the finished set has been.
@@ -161,6 +185,10 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
     update({ tries, results, revealed: p.revealed || typedDone, notes });
   };
   const giveUp = () => update({ revealed: true, results: p.results.map((r, i) => (kinds[i] === 'numbers' && r === null ? 'wrong' : r)) });
+  // One more step of the worked solution; the last step shows it all.
+  const allSteps = q.scheme.reduce((n, steps) => n + steps.length, 0);
+  const shown = p.steps ?? 0;
+  const nextStep = () => (shown + 1 >= allSteps ? giveUp() : update({ steps: shown + 1 }));
   const selfMark = (i: number, r: Result) => update({ results: p.results.map((x, j) => (j === i ? r : x)) });
 
   const all = progress.flatMap((x) => x.results);
@@ -171,6 +199,7 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
     if (!sessionSaved.current && answered > 0) onSession(right, all.length);
     sessionSaved.current = true;
     onSave(null);
+    if (!seconds) setSeconds(Math.round((Date.now() - began.current) / 1000));
     setDone(true);
   };
 
@@ -189,6 +218,57 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
           <h1>
             {pct === 100 ? 'Perfect score!' : pct >= 70 ? 'Great work!' : pct >= 40 ? 'Good effort!' : 'Keep going!'} You got {right} of {all.length} parts right
           </h1>
+          {minutes > 0 && (() => {
+            // A full paper: marks, not parts. Each question's marks are shared out over its parts.
+            const got = questions.reduce((n, x, i) => n + (x.marks * progress[i].results.filter((r) => r === 'right').length) / Math.max(1, x.answers.length), 0);
+            const outOf = questions.reduce((n, x) => n + x.marks, 0);
+            const pc = outOf ? Math.round((100 * got) / outOf) : 0;
+            const g = roughGrade(tier, pc);
+            return (
+              <p className="paper-estimate">
+                About <strong>{Math.round(got)} of {outOf} marks</strong> ({pc}%).{' '}
+                {tier === 'F' || tier === 'H' ? (g ? <>On one paper that’s <strong>roughly grade {g}</strong>.</> : 'Keep practising: every mark counts.') : null}
+                <span className="small muted"> A rough guide only: real grade boundaries change every year and cover all three papers.</span>
+              </p>
+            );
+          })()}
+          {challenge && (() => {
+            const mine = { right, total: all.length, seconds };
+            const r = challengeResult(mine, challenge);
+            return (
+              <p className={`challenge-result ${r}`}>
+                <strong>{r === 'win' ? 'You beat your friend!' : r === 'draw' ? 'A dead heat!' : 'Your friend wins this time.'}</strong> You: {right}/{all.length} in {clockText(seconds)}. Your friend: {challenge.right}/{challenge.total} in {clockText(challenge.seconds)}.
+              </p>
+            );
+          })()}
+          {homework && (
+            <section className="homework-done" aria-labelledby="hw-h">
+              <h2 id="hw-h">Get your homework code</h2>
+              {code ? (
+                <>
+                  <p>Send this code to your teacher. It holds your name and score.</p>
+                  <p className="hw-code">{code}</p>
+                  <button type="button" className="primary" onClick={() => copy('code', code)}>
+                    {copied === 'code' ? 'Copied' : 'Copy my code'}
+                  </button>
+                </>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (name.trim()) setCode(completionCode({ name, right, total: all.length, set: setPrint(questions.map((x) => x.code)), day: dayKey(new Date()) }));
+                  }}
+                >
+                  <label>
+                    Your name, as your teacher knows it <input value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+                  </label>{' '}
+                  <button type="submit" className="primary">
+                    Get my code
+                  </button>
+                </form>
+              )}
+            </section>
+          )}
           {weak.length === 0 ? (
             <p>Every part correct. Try a harder level, or a different topic.</p>
           ) : (
@@ -218,11 +298,23 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
             <button type="button" onClick={() => { setDone(false); setIndex(0); }}>
               Look back over my answers
             </button>
+            {!homework && all.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  copy('challenge', `${location.origin}${location.pathname}${writeHash({ view: 'practice', codes: questions.map((x) => x.code), index: 0, options: { ...DEFAULT_OPTIONS, tier }, title, vs: challengeParam({ right, total: all.length, seconds }) })}`)
+                }
+              >
+                {copied === 'challenge' ? 'Link copied: send it to a friend' : 'Challenge a friend'}
+              </button>
+            )}
           </div>
         </div>
       </div>
     );
   }
+
+  const badge = questionBadge(q.template.id, q.level, q.tier);
 
   return (
     <div className="practice">
@@ -235,6 +327,13 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
           </span>
         )}
       </div>
+      {index === 0 && answered === 0 && (challenge || homework) && (
+        <p className="task-banner">
+          {challenge
+            ? `Challenge: your friend got ${challenge.right} of ${challenge.total} parts right in ${clockText(challenge.seconds)}. Same questions: can you beat it?`
+            : 'Homework: when you finish, you’ll get a code to send your teacher.'}
+        </p>
+      )}
       <div className="board-bar">
         <button type="button" onClick={() => setIndex(index - 1)} disabled={index === 0} aria-label="Previous question">
           ← Previous
@@ -260,9 +359,21 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
           </li>
         ))}
       </ol>
+      {/* How hard this one usually is; left off timed papers, as in the exam. */}
+      {left === null && badge && (
+        <p className="q-meta">
+          <span className="grade-badge">{badge}</span>
+        </p>
+      )}
       <div className="board-question">
         <QuestionView q={q} number={index + 1} />
       </div>
+      {left === null && METHODS[q.template.id] && (
+        <details className="method-fold">
+          <summary>How to do this kind of question</summary>
+          <MethodCard id={q.template.id} />
+        </details>
+      )}
 
       <form
         className="practice-answers"
@@ -337,31 +448,35 @@ export function PracticeView({ questions, tier, onStart, onAgain, onRedo, minute
                   : 'Not quite. Check your working and try once more.'}
           </p>
         )}
-        {p.hint && !p.revealed && (
-          <p className="practice-hint">
-            <strong>Hint:</strong> <MathText text={q.scheme[Math.max(0, p.results.findIndex((r) => r === null))]?.[0]?.note ?? ''} />
-          </p>
-        )}
         <div className="practice-actions">
           {typedParts && !p.results.every((r, i) => kinds[i] === 'self' || r !== null) && (
             <button type="submit" className="primary">
               Check {q.answers.length > 1 ? 'answers' : 'answer'}
             </button>
           )}
-          {!p.revealed && !p.hint && (
-            <button type="button" onClick={() => update({ hint: true })}>
-              Hint
+          {!p.revealed && (
+            <button type="button" onClick={nextStep}>
+              {shown === 0 ? 'Show me the first step' : 'Show the next step'}
             </button>
           )}
           {!p.revealed && (
             <button type="button" onClick={giveUp}>
-              {typedParts ? 'Show me the solution' : 'Show the worked solution'}
+              {typedParts ? 'Show the whole solution' : 'Show the worked solution'}
             </button>
           )}
           <ReportProblem q={q} />
         </div>
       </form>
 
+      {!p.revealed && shown > 0 && (
+        <div className="board-solution steps" aria-live="polite">
+          <h3>
+            Step by step <span className="step-count">({shown} of {allSteps})</span>
+          </h3>
+          <MarkScheme q={q} upTo={shown} />
+          <p className="step-tip">Try to carry on from here. Show another step only if you're still stuck.</p>
+        </div>
+      )}
       {p.revealed && (
         <div className="board-solution" aria-live="polite">
           <h3>Worked solution</h3>

@@ -126,6 +126,54 @@ export function clearProgress(p: Progress): Progress {
   return next;
 }
 
+/**
+ * Progress packed into a link, to carry it to another device without an
+ * account. It travels after the # of the address, which browsers never send
+ * to a server.
+ */
+export function packProgress(p: Progress): string {
+  const json = JSON.stringify({ t: Object.fromEntries(Object.entries(p.types).map(([id, x]) => [id, [x.right, x.total, x.last.slice(0, 10)]])), s: p.sessions, d: p.days, g: p.goal });
+  return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** The progress in a packed link, or null if it is damaged. */
+export function unpackProgress(code: string): Progress | null {
+  try {
+    const raw = JSON.parse(decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/')))));
+    const ok = (x: unknown) => x && typeof x === 'object' && !Array.isArray(x);
+    if (!ok(raw) || !ok(raw.t)) return null;
+    const types: Progress['types'] = {};
+    for (const [id, v] of Object.entries(raw.t as Record<string, unknown>)) {
+      if (!Array.isArray(v) || v.length !== 3) continue;
+      const [right, total, last] = v;
+      if (Number.isInteger(right) && Number.isInteger(total) && right >= 0 && total >= right && typeof last === 'string') types[id] = { right, total, last };
+    }
+    const days: Progress['days'] = {};
+    for (const [k, n] of Object.entries(ok(raw.d) ? (raw.d as Record<string, unknown>) : {})) if (/^\d{4}-\d\d-\d\d$/.test(k) && Number.isInteger(n)) days[k] = n as number;
+    const sessions = (Array.isArray(raw.s) ? raw.s : []).filter((x: Session) => x && typeof x.at === 'string' && typeof x.title === 'string' && Number.isInteger(x.right) && Number.isInteger(x.total)).slice(0, MAX_SESSIONS);
+    return { types, sessions, days, goal: GOALS.includes(raw.g) ? raw.g : DEFAULT_GOAL };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Carried progress added to this device's: for each question type the more
+ * recently practised record wins (so carrying back and forth never counts a
+ * question twice), and each day keeps its larger count.
+ */
+export function mergeProgress(here: Progress, carried: Progress): Progress {
+  const types = { ...here.types };
+  for (const [id, x] of Object.entries(carried.types)) if (!types[id] || x.last > types[id].last) types[id] = x;
+  const days = { ...here.days };
+  for (const [k, n] of Object.entries(carried.days)) days[k] = Math.max(days[k] ?? 0, n);
+  const seen = new Set(here.sessions.map((s) => s.at));
+  const sessions = [...here.sessions, ...carried.sessions.filter((s) => !seen.has(s.at))].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, MAX_SESSIONS);
+  const next = { ...here, types, days, sessions };
+  store(next);
+  return next;
+}
+
 /** Questions finished today. */
 export const doneToday = (p: Progress, now = new Date()) => p.days[dayKey(now)] ?? 0;
 
@@ -173,6 +221,8 @@ export interface QuestionState {
   hint: boolean;
   /** What was said about each part's last wrong answer (see diagnose), if anything. */
   notes?: (string | null)[];
+  /** How many steps of the worked solution have been shown, one at a time. */
+  steps?: number;
 }
 
 /** A practice set left part way through, so the student can carry on. */

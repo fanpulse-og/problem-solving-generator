@@ -157,6 +157,8 @@ export type DiagramSpec =
       xClock?: number;
       /** Same scale on both axes, for shapes. */
       square?: boolean;
+      /** 'x': no y-axis or y numbers (box plots); 'none': squared paper only (patterns of tiles or sticks). */
+      axes?: 'x' | 'none';
       paths?: { points: [number, number][]; closed?: boolean; label?: string; labelAt?: [number, number]; shaded?: boolean; dots?: boolean }[];
       notAccurate?: boolean;
     }
@@ -191,6 +193,18 @@ export type DiagramSpec =
       shade?: [number, number][];
       /** Text placed beside a point; dot draws a marker there. */
       marks?: { at: [number, number]; label: string; dot?: boolean; dx?: number; dy?: number }[];
+      notAccurate?: boolean;
+    }
+  | {
+      /**
+       * Number line with a tick at every whole number from x[0] to x[1]. Each
+       * inequality is drawn above it: a circle at each end (filled when the end is
+       * included, open when it is not) joined by a line; an end left out runs to
+       * an arrow at the edge.
+       */
+      type: 'numberLine';
+      x: [number, number];
+      inequalities?: { from?: { at: number; closed: boolean }; to?: { at: number; closed: boolean } }[];
       notAccurate?: boolean;
     }
   | {

@@ -37,18 +37,22 @@ export const GRADE: Record<string, number> = {
   // Algebra
   'alg-rule-reverse': 2,
   'alg-travel-graph': 3,
+  'alg-inequality-number-line': 3,
   'alg-sequence-explain': 3,
+  'alg-pattern-sequences': 3,
   'alg-shape-expressions': 4,
   'alg-equal-cost': 4,
   'alg-formulae': 4,
   'alg-inequalities': 4,
   'alg-simultaneous-context': 5,
   'alg-straight-line': 5,
+  'alg-quadratic-graphs': 5,
   'alg-triple-brackets': 6,
   'alg-functions': 6,
   'alg-quadratic-area': 6,
   'alg-geometric-sequences': 6,
   'alg-velocity-time': 6,
+  'alg-perpendicular-lines': 6,
   'alg-fractions-combine': 7,
   'alg-algebraic-fractions': 7,
   'alg-algebraic-proof': 7,
@@ -57,6 +61,8 @@ export const GRADE: Record<string, number> = {
   'alg-completing-square': 7,
   'alg-iteration': 7,
   'alg-quadratic-sequences': 7,
+  'alg-quadratic-formula': 7,
+  'alg-inequality-regions': 7,
   'alg-graph-transformations': 8,
   'alg-quadratic-inequalities': 8,
   'alg-nonlinear-simultaneous': 8,
@@ -72,6 +78,7 @@ export const GRADE: Record<string, number> = {
   'ratio-parts': 4,
   'ratio-difference': 4,
   'ratio-three-part': 4,
+  'ratio-one-to-n': 4,
   'ratio-interest-compare': 5,
   'ratio-linked': 5,
   'ratio-proportion': 6,
@@ -92,6 +99,7 @@ export const GRADE: Record<string, number> = {
   'geom-unit-conversion': 5,
   'geom-right-trig': 5,
   'geom-volume': 5,
+  'geom-pyramids-cones-frustums': 5,
   'geom-pressure-density': 5,
   'geom-sectors': 6,
   'geom-similarity': 6,
@@ -131,11 +139,13 @@ export const GRADE: Record<string, number> = {
   'stats-median-range': 4,
   'stats-grouped-mean': 4,
   'stats-grouped-limits': 4,
+  'stats-frequency-polygon': 4,
   'stats-sampling': 4,
   'stats-combined-mean': 5,
   'stats-capture-recapture': 5,
   'stats-iqr-compare': 6,
   'stats-cumulative-frequency': 6,
+  'stats-box-plots': 6,
   'stats-histogram-draw': 7,
   'stats-histogram-estimates': 7,
   'stats-histogram': 7,
@@ -235,3 +245,49 @@ export const GRADE_BAND: Partial<Record<Tier, [number, number]>> = { KS3: [1, 6]
 
 /** How hard a type is when set at this level. */
 export const levelDifficulty = (id: string, level: Level) => (GRADE[id] ?? 5) + LEVEL_SHIFT[level];
+
+/**
+ * The grade shown to students for a question type at a level: GCSE only (KS3
+ * and A-level show Easier / Medium / Harder instead, see levelWord). A
+ * Foundation paper awards at most grade 5, so no Foundation question claims more.
+ */
+export function shownGrade(id: string, level: Level, tier: Tier): number | null {
+  if (tier !== 'F' && tier !== 'H') return null;
+  if (level === 'skill') return null;
+  const g = Math.max(1, Math.min(9, Math.round(levelDifficulty(id, level))));
+  return tier === 'F' ? Math.min(g, 5) : g;
+}
+
+/** "Grade 5", or "Grades 3–7" for a range. */
+export const gradeText = ([lo, hi]: [number, number]) => (lo === hi ? `Grade ${lo}` : `Grades ${lo}–${hi}`);
+
+/** The grades a topic's questions cover at a tier, from the easiest level to the hardest; null outside GCSE. */
+export function gradeRange(types: { id: string; levels: Level[] }[], tier: Tier): [number, number] | null {
+  const gs = types.flatMap((t) => t.levels.map((l) => shownGrade(t.id, l, tier)).filter((g): g is number => g !== null));
+  return gs.length ? [Math.min(...gs), Math.max(...gs)] : null;
+}
+
+/** KS3 and A-level: how hard a level is, in words. */
+export const LEVEL_WORD: Partial<Record<Level, string>> = { foundational: 'Easier', core: 'Medium', stretch: 'Harder' };
+
+/** The badge for a question: its grade at GCSE, otherwise Easier / Medium / Harder. */
+export const questionBadge = (id: string, level: Level, tier: Tier) => {
+  const g = shownGrade(id, level, tier);
+  return g !== null ? `Grade ${g}` : (LEVEL_WORD[level] ?? null);
+};
+
+/**
+ * Our own rough grade estimate for a GCSE paper score, as a share of the
+ * marks. Real boundaries move every year and are set across all three papers;
+ * these are round figures near recent typical values, for a sense of where a
+ * student stands, and are always shown as a rough guide.
+ */
+export const ROUGH_BOUNDARIES: Partial<Record<Tier, [grade: number, percent: number][]>> = {
+  F: [[5, 68], [4, 52], [3, 37], [2, 23], [1, 10]],
+  H: [[9, 80], [8, 69], [7, 57], [6, 45], [5, 33], [4, 21], [3, 15]],
+};
+
+/** "Roughly grade 6" for a score, or null below grade 1 / 3, or outside GCSE. */
+export function roughGrade(tier: Tier, percent: number): number | null {
+  return ROUGH_BOUNDARIES[tier]?.find(([, p]) => percent >= p)?.[0] ?? null;
+}

@@ -147,6 +147,14 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational' || v.x === v.y) return [];
+    const say = `These look the wrong way round. Check which item each price belongs to by putting both prices back into one of the totals.`;
+    return [
+      { value: money(v.y, true), say },
+      { part: 1, value: money(v.x, true), say },
+    ];
+  },
   check(v, answers) {
     if (v.tier === 'H') return checkHigher(v, answers);
     const p: string[] = [];

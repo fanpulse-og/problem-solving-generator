@@ -59,3 +59,22 @@ describe('URL state', () => {
     expect(s.options).toEqual(old);
   });
 });
+
+describe('challenge and homework links', () => {
+  it('carry the score to beat and the homework flag, and nothing when absent', () => {
+    const hash = writeHash({ ...base, view: 'practice', codes: ['num-profit.core.H.c.x1'], vs: '7-10-252', hw: true });
+    expect(hash).toContain('vs=7-10-252');
+    expect(hash).toContain('hw=1');
+    const back = readHash(hash);
+    expect(back.vs).toBe('7-10-252');
+    expect(back.hw).toBe(true);
+    const plain = readHash(writeHash({ ...base, view: 'practice', codes: ['num-profit.core.H.c.x1'] }));
+    expect(plain.vs).toBeUndefined();
+    expect(plain.hw).toBeFalsy();
+  });
+
+  it('open the new pages', () => {
+    expect(readHash('#/progress').view).toBe('progress');
+    expect(readHash('#/homework').view).toBe('homework');
+  });
+});

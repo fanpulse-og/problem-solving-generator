@@ -180,6 +180,13 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (isOther(v) || v.level !== 'foundational') return [];
+    return [
+      { part: 2, value: v.diff * v.nth, say: `${v.diff}n gives the right jumps but the wrong start. Compare it with the sequence: what do you add to ${v.diff}n to get the first term, ${v.start}?` },
+      { part: 2, value: v.start + v.nth * v.diff, say: `Check the start: the 1st term is ${v.start}, so term number ${v.nth} adds ${v.diff} only ${v.nth - 1} times.` },
+    ];
+  },
   check(v, answers) {
     if (isOther(v)) return checkOther(v, answers);
     const p: string[] = [];

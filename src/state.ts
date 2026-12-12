@@ -1,7 +1,7 @@
 import type { SetOptions } from './engine/generate';
 import { currentSubtopics } from './engine/topics';
 
-export type View = 'home' | 'topics' | 'papers' | 'build' | 'bank' | 'board' | 'worksheet' | 'practice';
+export type View = 'home' | 'topics' | 'papers' | 'progress' | 'homework' | 'build' | 'bank' | 'board' | 'worksheet' | 'practice';
 
 export const DEFAULT_OPTIONS: SetOptions = {
   tier: 'F',
@@ -42,6 +42,10 @@ export interface UrlState {
   sheet?: SheetOptions;
   /** Positions of locked questions (kept when the set is generated again). */
   locked?: number[];
+  /** A friend's score to beat, as challengeParam writes it ("7-10-252"). */
+  vs?: string;
+  /** Set as homework: the student gets a completion code at the end. */
+  hw?: boolean;
 }
 
 /**
@@ -56,7 +60,7 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
 export function readHash(hash = location.hash): UrlState {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   // A bare address is the home page; links from before it existed (no path, but settings) open the builder.
-  const view: View = path === 'board' || path === 'worksheet' || path === 'build' || path === 'bank' || path === 'practice' || path === 'topics' || path === 'papers' ? path : query ? 'build' : 'home';
+  const view: View = path === 'board' || path === 'worksheet' || path === 'build' || path === 'bank' || path === 'practice' || path === 'topics' || path === 'papers' || path === 'progress' || path === 'homework' ? path : query ? 'build' : 'home';
   const p = new URLSearchParams(query);
   let options: SetOptions = { ...DEFAULT_OPTIONS };
   try {
@@ -85,6 +89,8 @@ export function readHash(hash = location.hash): UrlState {
     options,
     example: p.get('ex') ?? undefined,
     title: p.get('t') ?? undefined,
+    ...(p.get('vs') ? { vs: p.get('vs')! } : {}),
+    ...(p.get('hw') === '1' ? { hw: true } : {}),
     locked: (p.get('lk') ?? '').split(',').filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n >= 0),
     sheet: {
       answers: p.get('ans') === 'answers' || p.get('ans') === 'none' ? (p.get('ans') as SheetOptions['answers']) : 'scheme',
@@ -121,6 +127,8 @@ export function writeHash(s: UrlState): string {
   if (s.sheet?.version) p.set('ver', s.sheet.version);
   if (s.sheet?.time) p.set('tm', String(s.sheet.time));
   if (s.locked?.length) p.set('lk', s.locked.join(','));
+  if (s.vs) p.set('vs', s.vs);
+  if (s.hw) p.set('hw', '1');
   const query = p.toString().replace(/%2C/g, ',').replace(/%7C/g, '|');
   if (s.view === 'home') return '';
   return `#/${s.view}${query ? `?${query}` : ''}`;

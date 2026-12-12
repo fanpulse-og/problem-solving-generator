@@ -7,7 +7,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { LevelTabs, levelName } from '../components/LevelTabs';
 import { strandClass } from '../components/strand';
 
-type Place = 'topics' | 'papers' | 'build' | 'bank' | 'board' | 'worksheet';
+type Place = 'topics' | 'papers' | 'progress' | 'build' | 'bank' | 'board' | 'worksheet';
 
 interface Props {
   tier: Tier;
@@ -21,6 +21,8 @@ interface Props {
   onForget: () => void;
   onGoal: (goal: number) => void;
   onGo: (place: Place) => void;
+  /** Today's starter: five questions, the same for everyone today. */
+  onToday: (mode: 'practice' | 'board') => void;
   onPractiseTopic: (strand: Strand, subtopic: string) => void;
   onClearProgress: () => void;
 }
@@ -121,7 +123,7 @@ function GoalCard({ progress, onGoal }: { progress: Progress; onGoal: (goal: num
   );
 }
 
-export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onCarryOn, onForget, onGoal, onGo, onPractiseTopic, onClearProgress }: Props) {
+export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onCarryOn, onForget, onGoal, onGo, onToday, onPractiseTopic, onClearProgress }: Props) {
   const now = new Date();
   const { shown, count } = pickTopics(progress, tier, now);
   const recent = progress.sessions.slice(0, 3);
@@ -131,7 +133,13 @@ export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onC
       <section className="greet">
         <div className="greet-text">
           <h1>{greeting(now.getHours())}! Ready for some maths?</h1>
-          <p className="tagline">Exam-style questions with new numbers every time, marked as you go. Free, no sign-up.</p>
+          <p className="tagline">Exam-style questions with new numbers every time, each with a worked mark scheme.</p>
+          <ul className="trust promise" aria-label="What you get">
+            <li>Unlimited questions</li>
+            <li>Marked instantly</li>
+            <li>Free forever</li>
+            <li>No login</li>
+          </ul>
           <div className="greet-level">
             <span>I’m studying:</span>
             <LevelTabs tier={tier} onLevel={onLevel} />
@@ -185,12 +193,32 @@ export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onC
         <Action icon="papers" tone="tone-coral" title="Practice papers" text="Full papers, timed, with mark schemes." onClick={() => onGo('papers')} />
       </section>
 
+      <section className="today-card" aria-labelledby="today-h">
+        <div>
+          <h2 id="today-h">Starter of the day</h2>
+          <p>Five {levelName(tier)} questions, the same for everyone today. A warm-up for the start of a lesson, or for you at home.</p>
+        </div>
+        <div className="today-actions">
+          <button type="button" className="primary" onClick={() => onToday('practice')}>
+            Do today’s starter
+          </button>
+          <button type="button" onClick={() => onToday('board')}>
+            Show on the board
+          </button>
+        </div>
+      </section>
+
       <section aria-labelledby="your-topics-h">
         <div className="sec-head">
           <h2 id="your-topics-h">Your topics</h2>
-          <button type="button" className="link sec-link" onClick={() => onGo('topics')}>
-            See all {count} <Icon name="arrow" size={16} />
-          </button>
+          <span className="sec-links">
+            <button type="button" className="link sec-link" onClick={() => onGo('progress')}>
+              My progress <Icon name="arrow" size={16} />
+            </button>
+            <button type="button" className="link sec-link" onClick={() => onGo('topics')}>
+              See all {count} <Icon name="arrow" size={16} />
+            </button>
+          </span>
         </div>
         <ul className="star-topics">
           {shown.map((t) => {
@@ -278,6 +306,8 @@ export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onC
           <a href="https://buymeacoffee.com/zainhusayn" target="_blank" rel="noopener noreferrer">
             Buy me a coffee
           </a>
+          <span aria-hidden="true"> · </span>
+          <a href="./about.html">About and how questions are checked</a>
           <span aria-hidden="true"> · </span>
           <a href="./privacy.html">Privacy</a>
         </p>

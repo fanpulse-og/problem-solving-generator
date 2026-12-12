@@ -145,6 +145,23 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    const area = 0.5 * v.a * v.b * Math.sin(rad(v.angle));
+    const p3 = (x: number) => Number(x.toPrecision(3));
+    const radians = 'Check your calculator is in degrees mode (it should show D or DEG), not radians.';
+    if (v.level === 'foundational') {
+      const c2 = v.a * v.a + v.b * v.b - 2 * v.a * v.b * Math.cos(rad(v.angle));
+      return [
+        { value: p3(2 * area), say: 'The area of a triangle is $\\frac{1}{2}ab\\sin C$: remember the half.' },
+        { value: p3(0.5 * v.a * v.b * Math.sin(v.angle)), say: radians },
+        { part: 1, value: p3(Math.hypot(v.a, v.b)), say: `Pythagoras only works in a right-angled triangle. Here the angle is ${v.angle}°, so use the cosine rule: $a^2 = b^2 + c^2 - 2bc\\cos A$.` },
+        { part: 1, value: p3(c2), say: 'That is the length squared. Take the square root at the end.' },
+        { part: 1, value: p3(Math.sqrt(v.a * v.a + v.b * v.b + 2 * v.a * v.b * Math.cos(rad(v.angle)))), say: 'Check the sign in the cosine rule: it is $b^2 + c^2 \\mathbf{-} 2bc\\cos A$.' },
+      ];
+    }
+    if (v.level === 'core') return [{ value: p3(area), say: 'That is the area of one triangle. The parallelogram is made of two of them.' }];
+    return [{ value: p3(v.a + v.b), say: `The perimeter needs all three sides. Find the third side with the cosine rule first.` }];
+  },
   check(v, answers) {
     const p: string[] = [];
     const near = (s: string, x: number) => Math.abs(parseFloat(s) - x) <= 0.5 * 10 ** (Math.floor(Math.log10(x)) - 2) + 1e-9;

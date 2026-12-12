@@ -161,6 +161,20 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.level !== 'foundational') return [];
+    const cell = v.t[v.r][v.c];
+    const col = v.t[0][v.c] + v.t[1][v.c];
+    const row = sum(v.t[v.r]);
+    const all = sum(v.t[0]) + sum(v.t[1]);
+    const given = (what: string, n: number) => `"Given that" tells you which group you are choosing from: only the ${n} ${what}. Use that as the bottom of the fraction, not everyone in the table.`;
+    return [
+      { value: cell / all, say: given('in that column', col) },
+      { value: cell / row, say: 'Check which group you are told about. The bottom of the fraction is the total of the group after "given that".' },
+      { part: 1, value: cell / all, say: given('in that row', row) },
+      { part: 1, value: cell / col, say: 'Check which group you are told about. The bottom of the fraction is the total of the group after "given that".' },
+    ];
+  },
   check(v, answers) {
     const got = answers.map((a) => a.text);
     if (v.level === 'stretch') {

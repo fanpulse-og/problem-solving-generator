@@ -5,7 +5,7 @@ import { HomeView } from './views/HomeView';
 import { paperLevel, paperSeed, paperTitle, type MockSpec } from './engine/mock';
 import { Icon, type IconName } from './components/Icon';
 import { LEVEL_CHOICES, levelName } from './components/LevelTabs';
-import { clearProgress, loadLevel, loadProgress, loadResume, recordQuestion, recordSession, setGoal, storeLevel, storeResume, type Resume } from './progress';
+import { clearProgress, loadLevel, loadProgress, loadResume, mergeProgress, recordQuestion, recordSession, setGoal, storeLevel, storeResume, type Resume } from './progress';
 import { TuitionButton } from './components/Tuition';
 import type { Clear } from './components/ClearSet';
 import { withTier } from './engine/topics';
@@ -13,6 +13,8 @@ import type { Strand, Tier } from './engine/types';
 import { DEFAULT_SHEET, DEFAULT_TITLE, readHash, titleFor, writeHash, type SheetOptions, type View } from './state';
 import { loadSaved, storeSaved, type SavedSet } from './saved';
 import { freshSeed } from './engine/rng';
+import { starterOptions, starterSeed, starterTitle } from './engine/today';
+import { readChallenge } from './engine/share';
 
 /** Settings for a card on the home page: its tier, and for A-level just its strand. */
 const forCard = (o: SetOptions, tier: Tier, strand?: Strand, subtopic?: string): SetOptions =>
@@ -26,11 +28,13 @@ const BankView = lazy(() => import('./views/BankView').then((m) => ({ default: m
 const PracticeView = lazy(() => import('./views/PracticeView').then((m) => ({ default: m.PracticeView })));
 const TopicsView = lazy(() => import('./views/TopicsView').then((m) => ({ default: m.TopicsView })));
 const PapersView = lazy(() => import('./views/PapersView').then((m) => ({ default: m.PapersView })));
+const ProgressView = lazy(() => import('./views/ProgressView').then((m) => ({ default: m.ProgressView })));
+const HomeworkView = lazy(() => import('./views/HomeworkView').then((m) => ({ default: m.HomeworkView })));
 
 /** Views that fill the page, with a Back / close bar to leave them. */
 const FOCUS_VIEWS: View[] = ['practice', 'worksheet', 'board'];
 /** What the Back button calls the place it goes back to. */
-const PLACE: Record<View, string> = { home: 'Home', topics: 'Topics', papers: 'Papers', build: 'Build a set', bank: 'Question bank', board: 'Present', worksheet: 'Worksheet', practice: 'Practise' };
+const PLACE: Record<View, string> = { home: 'Home', topics: 'Topics', papers: 'Papers', progress: 'My progress', homework: 'Homework codes', build: 'Build a set', bank: 'Question bank', board: 'Present', worksheet: 'Worksheet', practice: 'Practise' };
 
 /** Views that work on the current set: the teacher's tools. */
 const SET_VIEWS: View[] = ['build', 'bank', 'board', 'worksheet'];
@@ -76,6 +80,9 @@ export default function App() {
   // Locked questions are kept when the set is generated again; stored by code.
   const [locked, setLocked] = useState<Set<string>>(() => new Set((initial.locked ?? []).map((i) => initial.codes[i]).filter(Boolean)));
   const [saved, setSaved] = useState<SavedSet[]>(() => loadSaved());
+  // A challenge or homework link applies to the set it came with, and only while that set is open.
+  const [task, setTask] = useState({ codes: initial.codes.join(), vs: initial.vs, hw: initial.hw });
+  const taskOn = (qs: Question[]) => qs.length > 0 && qs.map((q) => q.code).join() === task.codes;
   const [saveError, setSaveError] = useState(false);
 
   const [bank, setBank] = useState<Bank | null>(null);
@@ -115,15 +122,17 @@ export default function App() {
     // Until the link's questions are built, leave the address as it is.
     if (!bank) return;
     const lockedAt = questions.flatMap((q, i) => (locked.has(q.code) ? [i] : []));
-    const hash = writeHash({ view, codes: questions.map((q) => q.code), index, options, example: example?.code, title: title === DEFAULT_TITLE ? undefined : title, sheet, locked: lockedAt });
+    const on = taskOn(questions);
+    const hash = writeHash({ view, codes: questions.map((q) => q.code), index, options, example: example?.code, title: title === DEFAULT_TITLE ? undefined : title, sheet, locked: lockedAt, vs: on ? task.vs : undefined, hw: on ? task.hw : undefined });
     // An empty hash means nothing to remember: keep the plain address.
     if (hash !== location.hash) history.replaceState(null, '', hash || location.pathname + location.search);
-  }, [bank, view, questions, index, options, example, title, sheet, locked]);
+  }, [bank, view, questions, index, options, example, title, sheet, locked, task]);
 
   useEffect(() => {
     const onHash = () => {
       // A link pasted into an open tab: take everything from it, not just the view and questions.
       const s = readHash();
+      setTask({ codes: s.codes.join(), vs: s.vs, hw: s.hw });
       setView(s.view);
       setOptions(s.options);
       setIndex(s.index);
@@ -317,7 +326,33 @@ export default function App() {
     setSheet({ ...DEFAULT_SHEET, time: spec.minutes });
     go(mode === 'print' ? 'worksheet' : 'practice');
   };
-  /** Pick up the practice set the student left part way through. */
+  /** Today's starter at a level: the same five questions for everyone today. */
+  const openToday = (tier: Tier, mode: 'practice' | 'board') => {
+    const o = starterOptions(tier);
+    setOptions((was) => ({ ...withTier(was, tier), ...o }));
+    setLocked(new Set());
+    withBank((b) => {
+      setQuestions(b.buildSet(b.TEMPLATES, o, starterSeed(tier)));
+      setIndex(0);
+    });
+    setExample(null);
+    const name = starterTitle();
+    autoTitle.current = name;
+    setTitle(name);
+    setSheet({ ...DEFAULT_SHEET });
+    go(mode);
+  };
+  // A bookmarked #/today link (e.g. #/today?tier=H&show=board) opens today's starter.
+  useEffect(() => {
+    const m = /^#\/today(?:\?(.*))?$/.exec(location.hash);
+    if (!m) return;
+    const p = new URLSearchParams(m[1] ?? '');
+    const tier = LEVEL_CHOICES.some((c) => c.tier === p.get('tier')) ? (p.get('tier') as Tier) : options.tier;
+    openToday(tier, p.get('show') === 'board' ? 'board' : 'practice');
+    // Only when the page first opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const carryOn = () => {
     if (!resume) return;
     setOptions((o) => withTier(o, resume.tier));
@@ -421,6 +456,7 @@ export default function App() {
             progress={progress}
             onLevel={setLevel}
             onQuickPractice={() => startSet(withTier({ ...options, strands: [], subtopics: [] }, options.tier), 'practice')}
+            onToday={(mode) => openToday(options.tier, mode)}
             onGo={go}
             onPractiseTopic={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'practice')}
             onClearProgress={() => {
@@ -433,7 +469,7 @@ export default function App() {
             onGoal={(g) => setProgress((p) => setGoal(p, g))}
           />
         )}
-        {view !== 'home' && view !== 'topics' && view !== 'papers' && !bank ? (
+        {view !== 'home' && view !== 'topics' && view !== 'papers' && view !== 'progress' && view !== 'homework' && !bank ? (
           <p className="loading">Loading…</p>
         ) : (
         <Suspense fallback={<p className="loading">Loading…</p>}>
@@ -444,6 +480,18 @@ export default function App() {
             onLevel={setLevel}
             onPractise={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'practice')}
             onWorksheet={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'worksheet')}
+          />
+        )}
+        {view === 'homework' && <HomeworkView codes={questions.length ? questions.map((q) => q.code) : initial.codes} />}
+        {view === 'progress' && (
+          <ProgressView
+            tier={options.tier}
+            progress={progress}
+            onLevel={setLevel}
+            onGo={go}
+            onPractise={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'practice')}
+            onCarry={(c) => setProgress((p) => mergeProgress(p, c))}
+            onPractiseMany={(topics) => startSet({ ...withTier(options, options.tier), strands: [...new Set(topics.map(([s]) => s))], subtopics: topics.map(([, sub]) => sub) }, 'practice')}
           />
         )}
         {view === 'papers' && <PapersView tier={options.tier} progress={progress} onLevel={setLevel} onOpen={openPaper} />}
@@ -462,6 +510,7 @@ export default function App() {
               setIndex(i);
               go('board');
             }}
+            onCheckHomework={() => go('homework')}
           />
         )}
         {view === 'bank' && <BankView tier={options.tier} count={questions.length} clear={clear} onAdd={(q) => setQuestions((qs) => [...qs, q])} onOpen={go} />}
@@ -501,6 +550,8 @@ export default function App() {
             tier={options.tier}
             minutes={sheet.time}
             title={practiceTitle}
+            challenge={taskOn(questions) ? readChallenge(task.vs) : null}
+            homework={taskOn(questions) && !!task.hw}
             onRecord={(q, right, total) => setProgress((p) => recordQuestion(p, q.template.id, right, total))}
             onSession={(right, total) => setProgress((p) => recordSession(p, { title: practiceTitle, tier: options.tier, right, total }))}
             onGo={go}

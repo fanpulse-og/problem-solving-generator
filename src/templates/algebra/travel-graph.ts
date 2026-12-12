@@ -184,6 +184,10 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (v.tier === 'H' || v.level !== 'foundational') return [];
+    return [{ part: 2, value: Math.round((v.d / v.t1) * 1000) / 1000, say: `That is the distance per MINUTE. For km/h, change ${v.t1} minutes into hours first (÷ 60), or multiply your answer by 60.` }];
+  },
   check(v, answers) {
     if (v.tier === 'H') return checkHigher(v, answers);
     const p: string[] = [];

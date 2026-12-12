@@ -233,6 +233,10 @@ export default defineTemplate<V>({
     ];
   },
 
+  mistakes(v) {
+    if (H(v) || v.level !== 'foundational') return [];
+    return [{ part: 1, value: (v.r + v.k) / N(v), say: `Adding ${v.k} counters changes the total too: there are now ${N(v)} + ${v.k} counters in the bag.` }];
+  },
   check(v, answers) {
     const got = answers.map((a) => a.text);
     const search = (f: (x: number) => boolean) => Array.from({ length: 500 }, (_, i) => i).filter(f);
