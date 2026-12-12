@@ -164,7 +164,7 @@ a.tuition:hover {
     order: 3;
     width: 100%;
   }
-  a.tuition {
+  a.coffee {
     margin-left: auto;
   }
   .topbar .tab {
@@ -3834,5 +3834,103 @@ ul.trust {
 .paper-estimate .small {
   display: block;
   margin-top: 0.25rem;
+  font-size: 0.85rem;
+}
+
+/* Tuition at the bottom of the page */
+/* Footer link colours must not turn the button's text the same blue as the button. */
+.site-footer a.tuition,
+.app-foot a.tuition,
+a.tuition:visited {
+  color: var(--brand-ink);
+}
+.foot-tuition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.app-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1.25rem;
+  margin: 2rem auto 5.5rem;
+  padding: 1rem;
+  border-top: 1px solid #e2e8f0;
+  font-size: 0.9rem;
+}
+.app-foot a:not(.tuition) {
+  color: var(--ink-soft);
+}
+
+/* Monthly mock papers and the NEW flag */
+.new-badge {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  animation: new-flash 1.6s ease-in-out infinite;
+}
+@keyframes new-flash {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .new-badge { animation: none; }
+}
+.tab {
+  position: relative;
+}
+.tab-new {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.3rem;
+  padding: 0 0.3rem;
+  font-size: 0.58rem;
+}
+.new-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0.75rem 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #fecdd3;
+  border-radius: 12px;
+  background: #fff1f2;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.mock-block {
+  margin: 0.5rem 0 1.5rem;
+}
+.mock-block > h2 {
+  margin: 0.5rem 0 0.3rem;
+  font-size: 1.25rem;
+}
+.mock-card.is-new {
+  border-color: #fda4af;
+  box-shadow: 0 0 0 2px #ffe4e6;
+}
+.mock-card h3 {
+  margin: 0 0 0.2rem;
+  font-size: 1.1rem;
+}
+.mock-date {
+  margin: 0 0 0.5rem;
+  color: var(--ink-soft);
   font-size: 0.85rem;
 }

@@ -84,6 +84,20 @@ describe('topic filter', () => {
     }
   });
 
+  it('every GCSE and KS3 question type can be found from the Topics picker', () => {
+    const missing: string[] = [];
+    for (const t of TEMPLATES) {
+      for (const tier of t.tiers.filter((x) => x === 'F' || x === 'H' || x === 'KS3')) {
+        const levels = levelsFor(t, tier);
+        if (!levels.length) continue;
+        const listed = subtopicsByStrand(tier, levels).get(t.strand)?.includes(t.subtopic);
+        const found = listed && eligibleTemplates(TEMPLATES, { ...DEFAULT_OPTIONS, tier, levels, strands: [t.strand], subtopics: [t.subtopic] }).some((e) => e.id === t.id);
+        if (!found) missing.push(`${t.id} (${tier})`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
   it('switching tier drops sub-topics the new tier does not have', () => {
     const hOnly = [...subtopicsByStrand('H').entries()].flatMap(([s, l]) => l.filter((x) => ![...subtopicsByStrand('F').values()].flat().includes(x)).map((x) => [s, x] as const));
     expect(hOnly.length).toBeGreaterThan(0);

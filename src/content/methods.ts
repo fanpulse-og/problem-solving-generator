@@ -22,6 +22,16 @@ export const METHODS: Record<string, Method> = {
     ],
     watch: 'Check your calculator is in degrees, not radians.',
   },
+  'geom-exact-trig': {
+    steps: [
+      'Learn the exact values of $\\sin$, $\\cos$ and $\\tan$ for $0°$, $30°$, $45°$, $60°$ and $90°$.',
+      'To solve an equation such as $2\\sin x = 1$, rearrange to $\\sin x = \\dots$, then match the exact value.',
+      'The graphs of $\\sin x$ and $\\cos x$ repeat every $360°$ and are symmetrical: use the symmetry to find other solutions.',
+      'In a triangle split by a height, find the height in one right-angled triangle, then use it in the other.',
+      'Keep surds exact and simplify at the end.',
+    ],
+    watch: '$\\sin^2 x$ means $(\\sin x)^2$: square the whole exact value, surd and denominator.',
+  },
   'geom-sine-cosine-rule': {
     steps: [
       'Label the sides $a$, $b$, $c$ and the angle opposite each side $A$, $B$, $C$.',
@@ -448,6 +458,26 @@ export const METHODS: Record<string, Method> = {
     ],
     watch: 'The sloping parts are triangles or trapeziums, not rectangles.',
   },
+  'alg-curve-gradient-area': {
+    steps: [
+      'The rate of change at one moment is the gradient of the tangent there.',
+      'Read two points on the tangent, far apart, and divide the change up by the change across.',
+      'An average rate of change is the gradient of the straight line joining two points on the curve.',
+      'For an area, split it into strips of equal width. Each strip is a trapezium: $\\frac{1}{2} \\times$ width $\\times$ (sum of the parallel sides).',
+      'If the curve bends below the tops of the strips, the estimate is too big. If it bends above them, it is too small.',
+    ],
+    watch: 'Give units: the vertical units per unit of time for a rate, and their product for an area.',
+  },
+  'alg-graph-shapes': {
+    steps: [
+      'A cubic $y = x^3 + c$ has an S-shape. With $-x^3$ it falls from left to right.',
+      'A reciprocal $y = \\frac{k}{x}$ has two separate branches and never meets either axis.',
+      'An exponential $y = ab^x$ crosses the $y$-axis at $(0, a)$ and never meets the $x$-axis.',
+      'Substitute a known point into the equation to find an unknown number.',
+      'For $y = ab^x$, divide two values: the $a$s cancel, leaving a power of $b$.',
+    ],
+    watch: 'Plot points with a smooth curve, not straight lines between them.',
+  },
   'alg-circles-lines': {
     steps: [
       'The circle $x^2 + y^2 = r^2$ has its centre at $(0, 0)$ and radius $r$.',
@@ -653,6 +683,60 @@ export const METHODS: Record<string, Method> = {
     watch: 'Pyramids and cones have the $\\frac{1}{3}$; prisms and cylinders do not.',
   },
 
+  'geom-plans-elevations': {
+    steps: [
+      'The plan is the view from above; the front and side elevations are the views from the front and from the side.',
+      'From the front, each column shows as tall as its tallest stack. From the side, each row shows as tall as its tallest stack.',
+      'For a prism, the elevation that shows the cross-section gives its area; the other views give the length. Volume = area of cross-section × length.',
+      'From views alone, the most cubes: make each stack as tall as both views allow. The fewest: one cube on every square, then only the tall stacks each view needs.',
+      'Surface area of a cube solid: count every face on the outside, including the base and faces hidden from the three views.',
+    ],
+    watch: 'A tall stack hides the stacks behind it, so an elevation does not show every cube.',
+  },
+
+  'geom-loci': {
+    steps: [
+      'Points a fixed distance from a point lie on a circle. Points a fixed distance from a line segment lie on a stadium shape: two straight sides and two semicircles.',
+      'Points the same distance from two points lie on the perpendicular bisector of the line joining them.',
+      'Points the same distance from two lines lie on the bisector of the angle between them.',
+      '“Within” means inside the circle or shape; “at least” means outside it. Shade the region that fits every condition.',
+      'For lengths and areas, use the shape of the locus: circle, quarter circle, rectangle and semicircles, or Pythagoras across a circle.',
+    ],
+    watch: 'Around the ends of a line segment the locus is curved, not square: distance is measured to the nearest point.',
+  },
+
+  'geom-congruence': {
+    steps: [
+      'Two triangles are congruent if they match by SSS, SAS (the angle between the two sides), ASA (or AAS, the same side), or RHS for right-angled triangles.',
+      'Match the vertices in order: equal sides sit opposite equal angles.',
+      'In a proof, give a reason for every fact: a shared side, given equal sides, vertically opposite angles, or angles in a square.',
+      'Finish with the condition: “so the triangles are congruent (SAS)”. Then corresponding sides and angles are equal.',
+    ],
+    watch: 'AAA and SSA do not prove two triangles congruent.',
+  },
+
+  'geom-enlargement': {
+    steps: [
+      'Draw (or count) from the centre of enlargement to each corner, multiply by the scale factor, and plot the new corner.',
+      'A scale factor between 0 and 1 makes the shape smaller, on the same side of the centre.',
+      'A negative scale factor puts the image on the other side of the centre, upside down.',
+      'To find the centre, join each corner to its image and extend the lines: they meet at the centre.',
+      'Lengths multiply by the scale factor $k$, so perimeters too; areas multiply by $k^2$.',
+    ],
+    watch: 'For a negative scale factor, the lengths still multiply by the size of $k$: lengths cannot be negative.',
+  },
+
+  'geom-similar-solids': {
+    steps: [
+      'Find the length scale factor $k$ from two matching lengths.',
+      'Areas multiply by $k^2$; volumes, capacities and masses (same material) multiply by $k^3$.',
+      'Going back from volumes: divide to get the volume factor, then take the cube root to get $k$.',
+      'Going from volumes to areas: cube root to get $k$, then square it.',
+      'For water in a cone or a container of the same shape, the water is a similar shape: use the depth as the length.',
+    ],
+    watch: 'Do not use the length factor for an area or a volume.',
+  },
+
   // ── Number ───────────────────────────────────────────────────────────
   'num-error-intervals': {
     steps: [
@@ -744,6 +828,26 @@ export const METHODS: Record<string, Method> = {
       'In Pythagoras, square surds carefully: $(k\\sqrt{m})^2 = k^2 m$.',
     ],
     watch: '$\\sqrt{a} + \\sqrt{b}$ is not the same as $\\sqrt{a + b}$.',
+  },
+  'num-index-evaluate': {
+    steps: [
+      'A negative power means "1 over": $a^{-n} = \\frac{1}{a^n}$. For a fraction, turn it upside down.',
+      'The bottom of a fractional power is a root: $a^{\\frac{1}{n}} = \\sqrt[n]{a}$.',
+      'For $a^{\\frac{m}{n}}$, take the root first, then raise to the power $m$. The numbers stay small.',
+      'Write a decimal as a fraction before taking a root.',
+      'To compare or order powers, work each one out exactly, then compare the values.',
+    ],
+    watch: 'A negative power does not make the answer negative: $2^{-3} = \\frac{1}{8}$, not $-8$.',
+  },
+  'num-rationalise': {
+    steps: [
+      'Simplify any surd first: take out the largest square factor.',
+      'For $\\frac{a}{\\sqrt{b}}$, multiply the top and the bottom by $\\sqrt{b}$.',
+      'For $\\frac{a}{b + \\sqrt{c}}$, multiply the top and the bottom by $b - \\sqrt{c}$, and the other way round.',
+      'The bottom becomes $b^2 - c$, a whole number. Expand the top, then divide every term by it.',
+      'For a length or a width from an area, divide, then rationalise the answer.',
+    ],
+    watch: 'Multiply the whole of the top by the conjugate, not just one term.',
   },
   'num-counting': {
     steps: [
@@ -1238,6 +1342,16 @@ export const METHODS: Record<string, Method> = {
     ],
     watch: 'A sample only gives an estimate for the whole population.',
   },
+  'stats-time-series': {
+    steps: [
+      'Check the scale on the vertical axis first: here each small square is 5.',
+      'To read a value, go up from the time to the point, then across to the axis.',
+      'The biggest rise is the steepest line going up between two points next to each other.',
+      'Mean = total of all the values ÷ how many there are.',
+      'For a missing value, total = mean × number of values; take away the values you can read.',
+    ],
+    watch: 'Read the scale carefully: a small square is often not 1.',
+  },
   'stats-scatter-reading': {
     steps: [
       'Check the scale on each axis, then read both values for each point.',
@@ -1277,5 +1391,16 @@ export const METHODS: Record<string, Method> = {
       'To compare groups of different sizes, use proportions or percentages, not counts. For part of a class, assume the values are spread evenly.',
     ],
     watch: 'Points go at the midpoints of the classes, not at their ends.',
+  },
+
+  'stats-bar-charts': {
+    steps: [
+      'In a pictogram, use the key: multiply the number of symbols by what one symbol represents. A part of a symbol is that fraction of it.',
+      'If the key is missing, divide the total by the number of symbols.',
+      'Read a bar from the top of the bar across to the scale. In a composite bar chart, a section is the top reading minus the bottom reading.',
+      'A missing value is the total minus all the others.',
+      'Fraction or percentage = part ÷ total. To compare groups of different sizes, compare fractions or percentages, not counts.',
+    ],
+    watch: 'Check what the total is: one bar, one group, or everyone.',
   },
 };

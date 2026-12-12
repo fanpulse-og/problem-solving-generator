@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { SetOptions } from './engine/generate';
 import { LEVELS, type Question } from './engine/types';
 import { HomeView } from './views/HomeView';
-import { paperLevel, paperSeed, paperTitle, type MockSpec } from './engine/mock';
+import { newMock, paperLevel, paperSeed, paperTitle, type MockSpec } from './engine/mock';
 import { Icon, type IconName } from './components/Icon';
 import { LEVEL_CHOICES, levelName } from './components/LevelTabs';
 import { clearProgress, loadLevel, loadProgress, loadResume, mergeProgress, recordQuestion, recordSession, setGoal, storeLevel, storeResume, type Resume } from './progress';
@@ -317,8 +317,20 @@ export default function App() {
     setOptions((o) => withTier(o, spec.tier));
     setLocked(new Set());
     withBank((b) => {
-      setQuestions(b.buildMock(b.TEMPLATES, spec, set ? paperSeed(set) : freshSeed()));
-      setIndex(0);
+      if (!set) {
+        setQuestions(b.buildMock(b.TEMPLATES, spec, freshSeed()));
+        setIndex(0);
+        return;
+      }
+      // A numbered set or a mock: the exact questions frozen when it came out, so it never changes.
+      import('./content/frozen-papers.json')
+        .then((m) => (m.default as Record<string, string[]>)[`${spec.id}:${set}`])
+        .catch(() => undefined)
+        .then((codes) => {
+          const frozen = codes ? fromCodes(b, codes) : [];
+          setQuestions(codes && frozen.length === codes.length ? frozen : b.buildMock(b.TEMPLATES, spec, paperSeed(set)));
+          setIndex(0);
+        });
     });
     setExample(null);
     autoTitle.current = name;
@@ -378,6 +390,8 @@ export default function App() {
     ['papers', 'Papers', 'papers'],
     ['build', 'Teachers', 'teachers'],
   ];
+  // A mock paper released in the last few weeks: flagged on the Papers tab and on Home.
+  const fresh = newMock();
   const isOn = (id: View) => (id === 'build' ? SET_VIEWS.includes(view) : view === id);
   // [view, label]: the set tools, shown while using one of them.
   const tools: [View, string][] = [
@@ -410,6 +424,7 @@ export default function App() {
             <button key={id} type="button" className={isOn(id) ? 'tab on' : 'tab'} aria-current={isOn(id) ? 'page' : undefined} onClick={() => go(id)}>
               <Icon name={icon} size={20} />
               <span>{label}</span>
+              {id === 'papers' && fresh && <span className="new-badge tab-new" aria-label={`new: ${fresh.name}`}>New</span>}
             </button>
           ))}
         </nav>
@@ -424,7 +439,6 @@ export default function App() {
               ))}
             </select>
           </label>
-          <TuitionButton />
           <a className="coffee" href="https://buymeacoffee.com/zainhusayn" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee">
             <span aria-hidden="true">☕</span> <span className="wide-only">Buy me a coffee</span>
           </a>
@@ -457,6 +471,7 @@ export default function App() {
             onLevel={setLevel}
             onQuickPractice={() => startSet(withTier({ ...options, strands: [], subtopics: [] }, options.tier), 'practice')}
             onToday={(mode) => openToday(options.tier, mode)}
+            newMock={fresh}
             onGo={go}
             onPractiseTopic={(strand, sub) => startSet(forCard(options, options.tier, strand, sub), 'practice')}
             onClearProgress={() => {
@@ -584,6 +599,14 @@ export default function App() {
         </Suspense>
         )}
       </main>
+      {/* Home has its own fuller footer; the full-screen tools have none. */}
+      {view !== 'home' && !FOCUS_VIEWS.includes(view) && (
+        <footer className="app-foot">
+          <TuitionButton />
+          <a href="./about.html">About</a>
+          <a href="./privacy.html">Privacy</a>
+        </footer>
+      )}
     </div>
   );
 }

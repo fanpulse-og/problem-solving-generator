@@ -13,6 +13,7 @@ import { MethodCard } from '../src/components/MethodCard';
 import { METHODS } from '../src/content/methods';
 import { gradeRange, gradeText, inPaperOrder, shownGrade } from '../src/engine/difficulty';
 import { buildQuestion } from '../src/engine/generate';
+import { MOCK_RELEASES } from '../src/engine/mock';
 import { marking, readNumbers } from '../src/engine/practice';
 import { MathText } from '../src/components/Math';
 import { TEMPLATES } from '../src/engine/registry';
@@ -302,7 +303,7 @@ function tierPage(tier: Tier): Page {
           <a class="button-link go" href="${appLink('build', { tier })}">Build a set of ${name} questions</a>
           <a class="button-link" href="/">How it works</a>
         </p>
-${isALevel(tier) ? '' : `        <p><a href="${checklistPath(tier)}">Printable ${name} revision checklist</a></p>\n`}${gradesAt(tier).length ? `        <p><strong>By grade:</strong> ${gradesAt(tier).map((g) => `<a href="${gradePath(tier, g)}">Grade ${g}</a>`).join(' · ')}</p>
+${isALevel(tier) ? '' : `        <p><a href="${checklistPath(tier)}">Printable ${name} revision checklist</a> · <a href="${MOCKS_PATH}">Mock papers for summer 2027, new every month</a></p>\n`}${gradesAt(tier).length ? `        <p><strong>By grade:</strong> ${gradesAt(tier).map((g) => `<a href="${gradePath(tier, g)}">Grade ${g}</a>`).join(' · ')}</p>
 ` : ''}${strandsAt(tier)
   .map((s) => `        <h2><a href="${strandPath(tier, s)}">${name} ${esc(s)}</a></h2>\n        ${typeList(ts.filter((t) => t.strand === s))}`)
   .join('\n')}`;
@@ -422,9 +423,46 @@ ${rows}`;
   };
 }
 
+const MOCKS_PATH = '/mock-papers-2027/';
+/** The monthly mock papers: the schedule, for people searching for 2027 mock papers. */
+function mocksPage(): Page {
+  const when = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const body = `
+        <h1>GCSE and A-level maths mock papers for summer 2027</h1>
+        <p class="lead">A new set of full mock papers every month until the summer 2027 exams, free with full mark schemes. Each set follows the format of the Edexcel-style exam for its level, and is the same for everyone, so a teacher can set it to a class.</p>
+        <p class="trust"><span>Free forever</span><span>Mark schemes</span><span>Sit online with a timer</span><span>Or print</span></p>
+        <h2>Release dates</h2>
+        <table class="checklist-table">
+          <thead><tr><th scope="col">Mock</th><th scope="col">Out on</th></tr></thead>
+          <tbody>
+${MOCK_RELEASES.map((r) => `            <tr><th scope="row">${esc(r.name)}</th><td>${when(r.date)}</td></tr>`).join('\n')}
+          </tbody>
+        </table>
+        <p>Each mock is released on the Papers page on its date, for every level:</p>
+        <ul class="seo-list">
+          <li><a href="/#/papers?tier=F">GCSE Foundation mock papers</a> (three papers: non-calculator, then two calculator)</li>
+          <li><a href="/#/papers?tier=H">GCSE Higher mock papers</a> (three papers: non-calculator, then two calculator)</li>
+          <li><a href="/#/papers?tier=Y12">AS (Year 12) mock papers</a></li>
+          <li><a href="/#/papers?tier=Y13">A-level (Year 13) mock papers</a></li>
+          <li><a href="/#/papers?tier=KS3">KS3 end-of-year papers</a></li>
+        </ul>
+        <h2>Are these predicted papers?</h2>
+        <p>No. Nobody can predict an exam. These are original practice papers in the exam format, with questions spread across the course from easier to harder, like the real thing. Use them to practise timing and find the topics to revise.</p>
+        <h2>How to use a mock</h2>
+        <p>Sit it in one go with the timer, then mark it against the mark scheme. Online, you get a rough grade at the end and a list of the questions to look at again. Then practise those topics until they’re secure, and check <a href="/#/progress">your progress</a>.</p>`;
+  return {
+    path: MOCKS_PATH,
+    title: `Maths mock papers for summer 2027, free with mark schemes | ${NAME}`,
+    description: 'Free GCSE and A-level maths mock papers for summer 2027: a new full set every month, with mark schemes. Sit online with a timer or print.',
+    crumbs: [['Mock papers 2027', MOCKS_PATH]],
+    body,
+  };
+}
+
 const pages: Page[] = [
   ...TIER_ORDER.flatMap((tier) => [tierPage(tier), ...strandsAt(tier).map((s) => strandPage(tier, s)), ...gradesAt(tier).map((g) => gradePage(tier, g)), ...(isALevel(tier) ? [] : [checklistPage(tier)])]),
   ...TEMPLATES.map(typePage),
+  mocksPage(),
 ];
 
 for (const p of pages) {

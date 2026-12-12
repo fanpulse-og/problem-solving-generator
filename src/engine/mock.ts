@@ -92,7 +92,12 @@ export function buildMock(all: Template[], spec: MockSpec, seed = freshSeed()): 
     }
   });
   // Top up, or stop a mark or two short if nothing fits.
-  for (let turn = 0; totalMarks(out) < spec.marks && turn < 120; turn++) add(pools[turn % pools.length], spec.marks - totalMarks(out), turn);
+  // The strand furthest below its share goes first, so no strand runs far over.
+  const short = (i: number) => Math.round(spec.shares[i][1] * spec.marks) - totalMarks(out.filter((q) => q.template.strand === spec.shares[i][0]));
+  for (let turn = 0; totalMarks(out) < spec.marks && turn < 120; turn++) {
+    const order = pools.map((_, i) => i).sort((a, b) => short(b) - short(a) || a - b);
+    for (const i of order) if (add(pools[i], spec.marks - totalMarks(out), turn)) break;
+  }
 
   // An A-level Statistics and Mechanics paper has a section for each, each running easy to hard.
   if (isALevel(spec.tier) && spec.shares.length > 1) return spec.shares.flatMap(([strand]) => inPaperOrder(out.filter((q) => q.template.strand === strand)));
@@ -155,10 +160,46 @@ export const PAPER_SETS = 6;
 
 export const paperLevel = (tier: Tier) => PAPER_LEVELS.find((l) => l.tier === tier) ?? PAPER_LEVELS[1];
 
-/** "GCSE Higher · Set 2 · Paper 1 (non-calculator)" */
+/**
+ * Mock papers for summer 2027, one set a month. Each is a fixed numbered set
+ * (7 onwards, after the six always-there sets), so everyone gets the same
+ * paper; it appears on the Papers page from its release date, worked out in
+ * the browser, so no update to the site is needed on the day.
+ */
+export interface MockRelease {
+  set: number;
+  /** YYYY-MM-DD, from the start of that day (UK). */
+  date: string;
+  name: string;
+}
+export const MOCK_RELEASES: MockRelease[] = [
+  { set: 7, date: '2026-12-12', name: 'December mock' },
+  { set: 8, date: '2027-01-04', name: 'January mock' },
+  { set: 9, date: '2027-02-01', name: 'February mock' },
+  { set: 10, date: '2027-03-01', name: 'March mock' },
+  { set: 11, date: '2027-04-01', name: 'April mock' },
+  { set: 12, date: '2027-05-01', name: 'May mock' },
+];
+/** Days a new mock is flagged as new. */
+export const NEW_DAYS = 21;
+
+const dayStart = (date: string) => new Date(`${date}T00:00:00`);
+/** Released mocks, newest first. */
+export const releasedMocks = (now = new Date()) => MOCK_RELEASES.filter((r) => dayStart(r.date) <= now).reverse();
+/** The next mock still to come, if any. */
+export const nextMock = (now = new Date()) => MOCK_RELEASES.find((r) => dayStart(r.date) > now) ?? null;
+/** Released in the last NEW_DAYS days. */
+export const isNewMock = (r: MockRelease, now = new Date()) => dayStart(r.date) <= now && now.getTime() - dayStart(r.date).getTime() < NEW_DAYS * 86_400_000;
+/** The newest mock, if it is still new. */
+export const newMock = (now = new Date()) => releasedMocks(now).find((r) => isNewMock(r, now)) ?? null;
+/** Every numbered set that exists, including the mocks to come (for tests and reports). */
+export const ALL_PAPER_SETS = [...Array.from({ length: PAPER_SETS }, (_, i) => i + 1), ...MOCK_RELEASES.map((r) => r.set)];
+
+/** "GCSE Higher · Set 2 · Paper 1 (non-calculator)", or "… · January mock · …" */
 export function paperTitle(level: PaperLevel, spec: MockSpec, set: number | null): string {
   const calc = level.tier === 'KS3' || level.tier === 'F' || level.tier === 'H' ? ` (${spec.calc === 'calc' ? 'calculator' : 'non-calculator'})` : '';
-  return `${level.name} · ${set ? `Set ${set}` : 'Random paper'} · ${spec.label}${calc}`;
+  const mock = MOCK_RELEASES.find((r) => r.set === set);
+  return `${level.name} · ${mock ? mock.name : set ? `Set ${set}` : 'Random paper'} · ${spec.label}${calc}`;
 }
 
 /** The seed of a numbered set's paper. */

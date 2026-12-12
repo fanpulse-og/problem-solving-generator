@@ -12,7 +12,7 @@
     "samples": "vite-node scripts/export-samples.ts",
     "crosscheck": "vite-node scripts/export-samples.ts 40 > .samples.jsonl && python3 -I scripts/crosscheck.py .samples.jsonl",
     "quality": "vite-node scripts/quality-report.ts",
-    "catalog": "vite-node scripts/build-catalog.ts",
+    "catalog": "vite-node scripts/build-catalog.ts && vite-node scripts/freeze-papers.ts",
     "pdfs": "vite-node scripts/build-pdfs.tsx"
   },
   "dependencies": {

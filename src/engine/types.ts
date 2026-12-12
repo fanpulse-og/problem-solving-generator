@@ -208,6 +208,38 @@ export type DiagramSpec =
       notAccurate?: boolean;
     }
   | {
+      /**
+       * Vertical bar chart with a named bar for each category. With two or more
+       * series the bars are drawn side by side (a dual bar chart), or one on top
+       * of another when `stacked` (a composite bar chart); a key names the
+       * series. A value of null leaves that bar out, to be drawn.
+       */
+      type: 'bar';
+      categories: string[];
+      series: { label?: string; values: (number | null)[] }[];
+      stacked?: boolean;
+      yLabel?: string;
+      xLabel?: string;
+      /** Spacing of the grid lines; the axis is numbered every `yLabelEvery` (default every line). */
+      yStep: number;
+      yLabelEvery?: number;
+      /** Make the axis reach at least this high (room for a bar still to be drawn). */
+      yMax?: number;
+      notAccurate?: boolean;
+    }
+  | {
+      /**
+       * Pictogram: a row of circles for each category, with a key. A part of a
+       * circle (¼, ½ or ¾) is drawn as a sector. A row with null symbols is left
+       * blank, to be completed.
+       */
+      type: 'pictogram';
+      rows: { label: string; symbols: number | null }[];
+      /** The key, e.g. 'represents 8 cars'; '' shows the symbol with no value (the key is to be found). */
+      key: string;
+      notAccurate?: boolean;
+    }
+  | {
       /** Two-set Venn diagram; '' leaves a region empty. Use \n to break a long list. */
       type: 'venn';
       sets: [string, string];

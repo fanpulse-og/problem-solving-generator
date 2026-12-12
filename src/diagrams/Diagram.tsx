@@ -31,6 +31,10 @@ export function Diagram({ spec }: { spec: DiagramSpec }) {
       <Pie spec={spec} />
     ) : spec.type === 'numberLine' ? (
       <NumberLine spec={spec} />
+    ) : spec.type === 'bar' ? (
+      <BarChart spec={spec} />
+    ) : spec.type === 'pictogram' ? (
+      <Pictogram spec={spec} />
     ) : (
       <Plate spec={spec} />
     );
@@ -46,39 +50,107 @@ const W = 360;
 const H = 240;
 const PAD = 40;
 
+type Anchor = 'start' | 'middle' | 'end';
+/** A rough box around a label: serif text averages a little over half its 15px size per character. */
+function textBox(x: number, y: number, text: string, anchor: Anchor): number[] {
+  const w = text.length * 8.4;
+  const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+  return [x0, y - 12, x0 + w, y + 3];
+}
+/** Whether a label's box would touch any of the given single letters. */
+function touches(b: number[], letters: { x: number; y: number; n: string }[]): boolean {
+  return letters.some((l) => {
+    const c = textBox(l.x, l.y, l.n, 'middle');
+    return Math.min(b[2], c[2]) - Math.max(b[0], c[0]) > 1 && Math.min(b[3], c[3]) - Math.max(b[1], c[1]) > 1;
+  });
+}
+
+/**
+ * The picture's viewBox, widened where a side label would otherwise be cut
+ * off at the edge (a long label beside a tall, narrow shape).
+ */
+function fitViewBox(labels: { x: number; y: number; text: string; anchor: 'start' | 'middle' | 'end' }[], w = W, h = H): string {
+  let [x0, y0, x1, y1] = [0, 0, w, h];
+  for (const l of labels) {
+    const width = l.text.length * 8.4 + 4;
+    const left = l.anchor === 'start' ? l.x : l.anchor === 'end' ? l.x - width : l.x - width / 2;
+    x0 = Math.min(x0, left - 4);
+    x1 = Math.max(x1, left + width + 4);
+    y0 = Math.min(y0, l.y - 16);
+    y1 = Math.max(y1, l.y + 6);
+  }
+  return `${x0} ${y0} ${x1 - x0} ${y1 - y0}`;
+}
+
 function Polygon({ spec }: { spec: Extract<DiagramSpec, { type: 'polygon' }> }) {
   const xs = spec.points.map((p) => p[0]);
   const ys = spec.points.map((p) => p[1]);
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const scale = Math.min((W - 2 * PAD) / (maxX - minX || 1), (H - 2 * PAD) / (maxY - minY || 1));
-  const ox = (W - (maxX - minX) * scale) / 2;
-  const oy = (H - (maxY - minY) * scale) / 2;
-  // y up in the spec, y down in SVG
-  const t = ([x, y]: [number, number]): [number, number] => [ox + (x - minX) * scale, H - (oy + (y - minY) * scale)];
-  const pts = spec.points.map(t);
-  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-  const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-  const label = (edge: number, text: string) => {
-    const a = pts[edge];
-    const b = pts[(edge + 1) % pts.length];
-    const mx = (a[0] + b[0]) / 2;
-    const my = (a[1] + b[1]) / 2;
-    let nx = -(b[1] - a[1]);
-    let ny = b[0] - a[0];
-    const len = Math.hypot(nx, ny) || 1;
-    nx /= len;
-    ny /= len;
-    if ((mx - cx) * nx + (my - cy) * ny < 0) {
-      nx = -nx;
-      ny = -ny;
-    }
-    const d = 16;
-    return (
-      <text key={`l${edge}`} x={mx + nx * d} y={my + ny * d + 5} textAnchor={Math.abs(nx) > 0.6 ? (nx > 0 ? 'start' : 'end') : 'middle'} className="dlabel">
-        {text}
-      </text>
-    );
+  // Draw at the usual size; if angle labels cannot all fit, draw the shape taller so they can.
+  const layout = (Hc: number) => {
+    let fits = true;
+    const scale = Math.min((W - 2 * PAD) / (maxX - minX || 1), (Hc - 2 * PAD) / (maxY - minY || 1));
+    const ox = (W - (maxX - minX) * scale) / 2;
+    const oy = (Hc - (maxY - minY) * scale) / 2;
+    // y up in the spec, y down in SVG
+    const t = ([x, y]: [number, number]): [number, number] => [ox + (x - minX) * scale, Hc - (oy + (y - minY) * scale)];
+    const pts = spec.points.map(t);
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const letters = (spec.vertexLabels ?? []).flatMap((n, i) => {
+      if (!n) return [];
+      const u = unit([cx, cy], pts[i]);
+      return [{ n, x: pts[i][0] + u[0] * 14, y: pts[i][1] + u[1] * 14 + 5 }];
+    });
+    const label = (edge: number, text: string) => {
+      const a = pts[edge];
+      const b = pts[(edge + 1) % pts.length];
+      const mx = (a[0] + b[0]) / 2;
+      const my = (a[1] + b[1]) / 2;
+      let nx = -(b[1] - a[1]);
+      let ny = b[0] - a[0];
+      const len = Math.hypot(nx, ny) || 1;
+      nx /= len;
+      ny /= len;
+      if ((mx - cx) * nx + (my - cy) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const anchor: Anchor = Math.abs(nx) > 0.6 ? (nx > 0 ? 'start' : 'end') : 'middle';
+      // Further out from the side until it clears the vertex letters.
+      const d = [16, 23, 31, 39].find((k) => !touches(textBox(mx + nx * k, my + ny * k + 5, text, anchor), letters)) ?? 39;
+      return { key: `l${edge}`, x: mx + nx * d, y: my + ny * d + 5, text, anchor };
+    };
+    const edgeLabels = (spec.edgeLabels ?? []).map((l) => label(l.edge, l.text));
+    // Angle labels go along each corner's bisector; where two would clash (two corners close together),
+    // the later one moves further in along its own bisector.
+    const placed = [...edgeLabels.map((l) => textBox(l.x, l.y, l.text, l.anchor)), ...letters.map((l) => textBox(l.x, l.y, l.n, 'middle'))];
+    const clashes = (b: number[]) => placed.some((c) => Math.min(b[2], c[2]) - Math.max(b[0], c[0]) > 1 && Math.min(b[3], c[3]) - Math.max(b[1], c[1]) > 1);
+    const angleSpots = (spec.angleLabels ?? []).map((txt, i) => {
+      if (!txt) return null;
+      const p = pts[i];
+      const u = unit(p, pts[(i + pts.length - 1) % pts.length]);
+      const w = unit(p, pts[(i + 1) % pts.length]);
+      const bis = unit([0, 0], [u[0] + w[0], u[1] + w[1]]);
+      const r0 = labelDistance(u, w, txt, 30);
+      // First choice: centred on the bisector. If that clashes, hug the corner: the text runs from just
+      // inside the corner along the shape (a line further in if needed), so it still reads as that corner's angle.
+      const side: Anchor = bis[0] > 0.25 ? 'start' : bis[0] < -0.25 ? 'end' : 'middle';
+      const step = bis[1] < 0 ? -16 : 16;
+      const spots: { x: number; y: number; anchor: Anchor }[] = [
+        { x: p[0] + bis[0] * r0, y: p[1] + bis[1] * r0 + 5, anchor: 'middle' },
+        ...[0, 1, 2].map((k) => ({ x: p[0] + bis[0] * 20, y: p[1] + bis[1] * 20 + 5 + k * step, anchor: side })),
+        ...[10, 20, 30, 42].map((d) => ({ x: p[0] + bis[0] * (r0 + d), y: p[1] + bis[1] * (r0 + d) + 5, anchor: 'middle' as Anchor })),
+      ];
+      const found = spots.find((q) => !clashes(textBox(q.x, q.y, txt, q.anchor)));
+      if (!found) fits = false;
+      const at = found ?? spots[0];
+      placed.push(textBox(at.x, at.y, txt, at.anchor));
+      return { p, u, w, ...at };
+    });
+    return { Hc, t, pts, letters, edgeLabels, angleSpots, fits };
   };
+  const { Hc, t, pts, letters, edgeLabels, angleSpots } = [H, H + 80, H + 160].map(layout).find((l) => l.fits) ?? layout(H + 160);
   const rightAngle = (i: number) => {
     const p = pts[i];
     const a = pts[(i + pts.length - 1) % pts.length];
@@ -92,37 +164,31 @@ function Polygon({ spec }: { spec: Extract<DiagramSpec, { type: 'polygon' }> }) 
     return <polyline key={`r${i}`} points={[q1, q2, q3].map((q) => q.join(',')).join(' ')} className="dthin" />;
   };
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Diagram of the shape">
+    <svg viewBox={fitViewBox(edgeLabels, W, Hc)} role="img" aria-label="Diagram of the shape">
       <polygon points={pts.map((p) => p.join(',')).join(' ')} className="dshape" />
       {spec.dashed?.map(([a, b], i) => {
         const [p, q] = [t(a), t(b)];
         return <line key={`d${i}`} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} className="ddash" />;
       })}
       {spec.rightAngles?.map(rightAngle)}
-      {spec.edgeLabels?.map((l) => label(l.edge, l.text))}
-      {spec.angleLabels?.map((txt, i) => {
-        if (!txt) return null;
-        const p = pts[i];
-        const u = unit(p, pts[(i + pts.length - 1) % pts.length]);
-        const w = unit(p, pts[(i + 1) % pts.length]);
-        const bis = unit([0, 0], [u[0] + w[0], u[1] + w[1]]);
-        const r = labelDistance(u, w, txt, 30);
-        return (
+      {edgeLabels.map((l) => (
+        <text key={l.key} x={l.x} y={l.y} textAnchor={l.anchor} className="dlabel">
+          {l.text}
+        </text>
+      ))}
+      {angleSpots.map((a, i) =>
+        a ? (
           <g key={`a${i}`}>
-            <AngleArc at={p} u={u} w={w} r={14} />
-            <MathSvgText x={p[0] + bis[0] * r} y={p[1] + bis[1] * r + 5} text={txt} />
+            <AngleArc at={a.p} u={a.u} w={a.w} r={14} />
+            <MathSvgText x={a.x} y={a.y} text={spec.angleLabels![i]!} anchor={a.anchor} />
           </g>
-        );
-      })}
-      {spec.vertexLabels?.map((txt, i) => {
-        const p = pts[i];
-        const u = unit([cx, cy], p);
-        return (
-          <text key={`v${i}`} x={p[0] + u[0] * 14} y={p[1] + u[1] * 14 + 5} textAnchor="middle" className="dlabel">
-            {txt}
-          </text>
-        );
-      })}
+        ) : null,
+      )}
+      {letters.map((l) => (
+        <text key={`v${l.n}`} x={l.x} y={l.y} textAnchor="middle" className="dlabel">
+          {l.n}
+        </text>
+      ))}
     </svg>
   );
 }
@@ -265,18 +331,26 @@ function ParallelTriangle({ spec }: { spec: Extract<DiagramSpec, { type: 'parall
           {n}
         </text>
       ))}
-      {Object.entries(spec.labels).map(([k, txt]) => {
-        const [at, a, b] = L[k];
-        const u = unit(at, a);
-        const w = unit(at, b);
-        const bis = unit([0, 0], [u[0] + w[0], u[1] + w[1]]);
-        return (
-          <g key={k}>
-            <AngleArc at={at} u={u} w={w} r={16} />
-            <MathSvgText x={at[0] + bis[0] * labelDistance(u, w, txt!, 30)} y={at[1] + bis[1] * labelDistance(u, w, txt!, 30) + 5} text={txt!} />
-          </g>
-        );
-      })}
+      {(() => {
+        // Two angles at one point share a corner: the later label moves out along its bisector if they would clash.
+        const placed: number[][] = [];
+        return Object.entries(spec.labels).map(([k, txt]) => {
+          const [at, a, b] = L[k];
+          const u = unit(at, a);
+          const w = unit(at, b);
+          const bis = unit([0, 0], [u[0] + w[0], u[1] + w[1]]);
+          const r0 = labelDistance(u, w, txt!, 30);
+          const box = (r: number) => textBox(at[0] + bis[0] * r, at[1] + bis[1] * r + 5, txt!, 'middle');
+          const r = [r0, r0 + 10, r0 + 20, r0 + 30, r0 + 42].find((q) => !placed.some((c) => { const bx = box(q); return Math.min(bx[2], c[2]) - Math.max(bx[0], c[0]) > 1 && Math.min(bx[3], c[3]) - Math.max(bx[1], c[1]) > 1; })) ?? r0;
+          placed.push(box(r));
+          return (
+            <g key={k}>
+              <AngleArc at={at} u={u} w={w} r={16} />
+              <MathSvgText x={at[0] + bis[0] * r} y={at[1] + bis[1] * r + 5} text={txt!} />
+            </g>
+          );
+        });
+      })()}
     </svg>
   );
 }
@@ -306,9 +380,34 @@ function Figure({ spec }: { spec: Extract<DiagramSpec, { type: 'figure' }> }) {
   const cy = names.reduce((s, n) => s + P[n][1], 0) / names.length;
   const centre: [number, number] = spec.circle ? P[spec.circle.center] : [cx, cy];
   const labelled = spec.labelled ?? names.filter((n) => !n.startsWith('_'));
+  // Vertex letters, placed away from the middle of the shape.
+  const letters = labelled.map((n) => {
+    const u = unit(centre, P[n]);
+    const away = Math.hypot(P[n][0] - centre[0], P[n][1] - centre[1]) < 2 ? [0.7, 0.7] : u;
+    return { n, x: P[n][0] + away[0] * 13, y: P[n][1] + away[1] * 13 + 5 };
+  });
+  const edgeLabels = (spec.edgeLabels ?? []).map((e) => {
+    const a = P[e.a];
+    const b = P[e.b];
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    let nx = -(b[1] - a[1]);
+    let ny = b[0] - a[0];
+    const len = Math.hypot(nx, ny) || 1;
+    nx /= len;
+    ny /= len;
+    if ((mx - cx) * nx + (my - cy) * ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const anchor: Anchor = Math.abs(nx) > 0.35 ? (nx > 0 ? 'start' : 'end') : 'middle';
+    // Further out from the side until it clears the vertex letters (on a short side they are close).
+    const d = [15, 22, 30, 38].find((k) => !touches(textBox(mx + nx * k, my + ny * k + 5, e.text, anchor), letters)) ?? 38;
+    return { x: mx + nx * d, y: my + ny * d + 5, text: e.text, anchor };
+  });
   const line = ([a, b]: [string, string], cls: string, key: string) => <line key={key} x1={P[a][0]} y1={P[a][1]} x2={P[b][0]} y2={P[b][1]} className={cls} />;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Geometry diagram">
+    <svg viewBox={fitViewBox(edgeLabels)} role="img" aria-label="Geometry diagram">
       {spec.circle && <circle cx={P[spec.circle.center][0]} cy={P[spec.circle.center][1]} r={spec.circle.r * scale} className="dshape" />}
       {spec.segments?.map((sg, i) => line(sg, 'dshape', `s${i}`))}
       {spec.dashed?.map((sg, i) => line(sg, 'ddash', `d${i}`))}
@@ -340,32 +439,15 @@ function Figure({ spec }: { spec: Extract<DiagramSpec, { type: 'figure' }> }) {
           </g>
         );
       })}
-      {spec.edgeLabels?.map((e, i) => {
-        const a = P[e.a];
-        const b = P[e.b];
-        const mx = (a[0] + b[0]) / 2;
-        const my = (a[1] + b[1]) / 2;
-        let nx = -(b[1] - a[1]);
-        let ny = b[0] - a[0];
-        const len = Math.hypot(nx, ny) || 1;
-        nx /= len;
-        ny /= len;
-        if ((mx - cx) * nx + (my - cy) * ny < 0) {
-          nx = -nx;
-          ny = -ny;
-        }
-        return <MathSvgText key={`e${i}`} x={mx + nx * 15} y={my + ny * 15 + 5} text={e.text} anchor={Math.abs(nx) > 0.35 ? (nx > 0 ? 'start' : 'end') : 'middle'} />;
-      })}
+      {edgeLabels.map((l, i) => (
+        <MathSvgText key={`e${i}`} x={l.x} y={l.y} text={l.text} anchor={l.anchor} />
+      ))}
       {spec.dots?.map((n) => <circle key={`dot${n}`} cx={P[n][0]} cy={P[n][1]} r={2.5} fill="currentColor" />)}
-      {labelled.map((n) => {
-        const u = unit(centre, P[n]);
-        const away = Math.hypot(P[n][0] - centre[0], P[n][1] - centre[1]) < 2 ? [0.7, 0.7] : u;
-        return (
-          <text key={`p${n}`} x={P[n][0] + away[0] * 13} y={P[n][1] + away[1] * 13 + 5} textAnchor="middle" className="dlabel">
-            {n}
-          </text>
-        );
-      })}
+      {letters.map((l) => (
+        <text key={`p${l.n}`} x={l.x} y={l.y} textAnchor="middle" className="dlabel">
+          {l.n}
+        </text>
+      ))}
     </svg>
   );
 }
@@ -459,6 +541,31 @@ function Grid({ spec }: { spec: Extract<DiagramSpec, { type: 'grid' }> }) {
   const xLab = showX ? ticks(x0, x1, spec.xLabelEvery ?? xs).filter((t) => !(crossing && t === 0)) : [];
   const yLab = showY ? ticks(y0, y1, spec.yLabelEvery ?? ys).filter((t) => !(crossing && t === 0)) : [];
   const fmt = (t: number) => String(t).replace('-', '−');
+  // Shape and curve labels keep clear of the axis numbers, the axis letters and each other.
+  const overlap = (a: number[], b: number[]) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0;
+  const taken: number[][] = [
+    ...xLab.map((t) => {
+      const w = (spec.xClock !== undefined ? 5 : fmt(t).length) * 6.4;
+      return [X(t) - w / 2, Y(ax) + 4, X(t) + w / 2, Y(ax) + 16];
+    }),
+    ...yLab.map((t) => [X(ay) - 5 - fmt(t).length * 6.4, Y(t) - 6, X(ay) - 5, Y(t) + 6]),
+    ...(crossing ? [[X(x1) - 14, Y(0) - 18, X(x1), Y(0) - 3], [X(0) + 4, Y(y1), X(0) + 16, Y(y1) + 15], [X(0) - 15, Y(0) + 3, X(0) - 4, Y(0) + 16]] : []),
+  ];
+  const spots = [[0, 0], [0, -16], [0, 16], [24, 0], [-24, 0], [24, -16], [-24, -16], [24, 16], [-24, 16], [0, -32], [0, 32], [44, 0], [-44, 0], ...[70, 100, 130].flatMap((dx) => [[dx, 0], [-dx, 0], [dx, 16], [-dx, 16], [dx, 32], [-dx, 32]])];
+  const labelSpot = (p: NonNullable<typeof spec.paths>[number]): [number, number] => {
+    const cx = X(p.labelAt?.[0] ?? p.points.reduce((s, q) => s + q[0], 0) / p.points.length);
+    const cy = Y(p.labelAt?.[1] ?? p.points.reduce((s, q) => s + q[1], 0) / p.points.length) + 5;
+    const w = (p.label ?? '').length * 9;
+    const boxAt = ([dx, dy]: number[]) => [cx + dx - w / 2, cy + dy - 12, cx + dx + w / 2, cy + dy + 3];
+    const inside = (b: number[]) => b[0] >= X(x0) && b[2] <= X(x1) && b[1] >= Y(y1) && b[3] <= Y(y0);
+    const inPicture = (b: number[]) => b[0] >= 0 && b[2] <= Wd && b[1] >= 0 && b[3] <= Hd;
+    // Best: clear of everything and inside the plot; next best, clear and still in the picture.
+    const clear = (d: number[]) => !taken.some((t) => overlap(t, boxAt(d)));
+    const best = spots.find((d) => inside(boxAt(d)) && clear(d)) ?? spots.find((d) => inPicture(boxAt(d)) && clear(d)) ?? [0, 0];
+    taken.push(boxAt(best));
+    return [cx + best[0], cy + best[1]];
+  };
+  const pathLabels = (spec.paths ?? []).map((p) => (p.label ? labelSpot(p) : null));
   return (
     <svg viewBox={`0 0 ${Wd} ${Hd}`} role="img" aria-label="Grid">
       {ticks(x0, x1, xs).map((t) => (
@@ -471,14 +578,13 @@ function Grid({ spec }: { spec: Extract<DiagramSpec, { type: 'grid' }> }) {
       {showY && <line x1={X(ay)} y1={Y(y0)} x2={X(ay)} y2={Y(y1)} className="dline" />}
       {spec.paths?.map((p, i) => {
         const pts = p.points.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ');
-        const cx = p.labelAt?.[0] ?? p.points.reduce((s, q) => s + q[0], 0) / p.points.length;
-        const cy = p.labelAt?.[1] ?? p.points.reduce((s, q) => s + q[1], 0) / p.points.length;
+        const at = pathLabels[i];
         return (
           <g key={`p${i}`}>
             {p.closed ? <polygon points={pts} className="dshape" fill={p.shaded ? '#dce4f2' : 'none'} style={{ fill: p.shaded ? '#dce4f2' : 'none' }} /> : <polyline points={pts} className="dshape" />}
             {p.dots && p.points.map(([x, y], j) => <circle key={j} cx={X(x)} cy={Y(y)} r={2.4} fill="currentColor" />)}
-            {p.label && (
-              <text x={X(cx)} y={Y(cy) + 5} textAnchor="middle" className="dlabel" fontWeight={600}>
+            {p.label && at && (
+              <text x={at[0]} y={at[1]} textAnchor="middle" className="dlabel" fontWeight={600}>
                 {p.label}
               </text>
             )}
@@ -532,15 +638,24 @@ function SketchGraph({ spec }: { spec: Extract<DiagramSpec, { type: 'graph' }> }
   const X = (x: number) => m + ((x - x0) / (x1 - x0)) * (Wd - 2 * m);
   const Y = (y: number) => m + ((y1 - y) / (y1 - y0)) * (Hd - 2 * m);
   const pts = (p: [number, number][]) => p.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ');
+  // The x-axis title sits under the end of the axis, unless a marked value is there: then past the arrow.
+  const title = spec.xLabel ?? 'x';
+  const under = textBox(X(x1) - 2, Y(0) + 16, title, 'end');
+  const blocked = (spec.marks ?? []).some((p) => {
+    const b = textBox(X(p.at[0]) + (p.dx ?? 0), Y(p.at[1]) + (p.dy ?? -8), p.label, 'middle');
+    return Math.min(b[2], under[2]) - Math.max(b[0], under[0]) > -2 && Math.min(b[3], under[3]) - Math.max(b[1], under[1]) > 0;
+  });
+  const xTitle = blocked ? { x: X(x1) + 6, y: Y(0) + 5, anchor: 'start' as Anchor } : { x: X(x1) - 2, y: Y(0) + 16, anchor: 'end' as Anchor };
+  const extra = blocked ? Math.max(0, X(x1) + 6 + title.length * 8.4 + 4 - Wd) : 0;
   const arrow = (x: number, y: number, dx: number, dy: number) => `${x},${y} ${x - 7 * dx - 4 * dy},${y - 7 * dy - 4 * dx} ${x - 7 * dx + 4 * dy},${y - 7 * dy + 4 * dx}`;
   return (
-    <svg viewBox={`0 0 ${Wd} ${Hd}`} role="img" aria-label="Sketch graph">
+    <svg viewBox={`0 0 ${Wd + extra} ${Hd}`} role="img" aria-label="Sketch graph">
       {spec.shade && <polygon points={pts(spec.shade)} style={{ fill: '#dce4f2', stroke: 'none' }} />}
       <line x1={X(x0)} y1={Y(0)} x2={X(x1)} y2={Y(0)} className="dline" />
       <line x1={X(0)} y1={Y(y0)} x2={X(0)} y2={Y(y1)} className="dline" />
       <polygon points={arrow(X(x1), Y(0), 1, 0)} fill="currentColor" />
       <polygon points={arrow(X(0), Y(y1), 0, -1)} fill="currentColor" />
-      <text x={X(x1) - 2} y={Y(0) + 16} textAnchor="end" className="dlabel" fontStyle={spec.xLabel ? undefined : 'italic'}>
+      <text x={xTitle.x} y={xTitle.y} textAnchor={xTitle.anchor} className="dlabel" fontStyle={spec.xLabel ? undefined : 'italic'}>
         {spec.xLabel ?? 'x'}
       </text>
       <text x={spec.yLabel ? X(0) + 8 : X(0) - 8} y={Y(y1) + 10} textAnchor={spec.yLabel ? 'start' : 'end'} className="dlabel" fontStyle={spec.yLabel ? undefined : 'italic'}>
@@ -819,6 +934,149 @@ function NumberLine({ spec }: { spec: Extract<DiagramSpec, { type: 'numberLine' 
           </g>
         );
       })}
+    </svg>
+  );
+}
+
+const BAR_FILLS = ['#dce4f2', '#8ea7d3', '#f3ddb0'];
+
+/** Bar chart: single, dual (side by side) or composite (stacked) bars on a numbered vertical scale. */
+function BarChart({ spec }: { spec: Extract<DiagramSpec, { type: 'bar' }> }) {
+  const n = spec.categories.length;
+  const m = spec.series.length;
+  const keyed = m > 1;
+  const Wd = 380;
+  const left = spec.yLabel ? 58 : 34;
+  const right = 12;
+  const top = keyed ? 34 : 14;
+  const bottom = spec.xLabel ? 56 : 36;
+  const plotH = 220;
+  const Hd = top + plotH + bottom;
+  const every = spec.yLabelEvery ?? spec.yStep;
+  const totals = spec.categories.map((_, i) => (spec.stacked ? spec.series.reduce((s, x) => s + (x.values[i] ?? 0), 0) : Math.max(...spec.series.map((x) => x.values[i] ?? 0))));
+  const yMax = Math.ceil(Math.max(spec.yMax ?? 0, ...totals) / every + 1e-9) * every;
+  const plotW = Wd - left - right;
+  const slot = plotW / n;
+  const X = (i: number) => left + slot * i;
+  const Y = (y: number) => top + plotH - (y / yMax) * plotH;
+  const lines = ticks(0, yMax, spec.yStep);
+  const numbered = ticks(0, yMax, every);
+  const bars: JSX.Element[] = [];
+  spec.categories.forEach((_, i) => {
+    if (spec.stacked) {
+      const w = slot * 0.5;
+      let base = 0;
+      spec.series.forEach((s, j) => {
+        const v = s.values[i];
+        if (v === null || v === 0) return;
+        bars.push(<rect key={`b${i}-${j}`} x={X(i) + (slot - w) / 2} y={Y(base + v)} width={w} height={Y(base) - Y(base + v)} className="dline" style={{ fill: BAR_FILLS[j % BAR_FILLS.length] }} />);
+        base += v;
+      });
+    } else {
+      const w = (slot * 0.66) / m;
+      spec.series.forEach((s, j) => {
+        const v = s.values[i];
+        if (v === null) return;
+        bars.push(<rect key={`b${i}-${j}`} x={X(i) + slot * 0.17 + w * j} y={Y(v)} width={w} height={Y(0) - Y(v)} className="dline" style={{ fill: BAR_FILLS[j % BAR_FILLS.length] }} />);
+      });
+    }
+  });
+  return (
+    <svg viewBox={`0 0 ${Wd} ${Hd}`} role="img" aria-label="Bar chart">
+      {lines.map((t) => (
+        <line key={`g${t}`} x1={left} y1={Y(t)} x2={Wd - right} y2={Y(t)} stroke={numbered.includes(t) ? '#cfd5df' : '#e9ecf2'} />
+      ))}
+      {bars}
+      <line x1={left} y1={Y(0)} x2={Wd - right} y2={Y(0)} className="dline" />
+      <line x1={left} y1={Y(0)} x2={left} y2={top} className="dline" />
+      {numbered.map((t) => (
+        <text key={`y${t}`} x={left - 5} y={Y(t) + 4} textAnchor="end" className="dtick">
+          {t}
+        </text>
+      ))}
+      {spec.categories.map((c, i) => (
+        <text key={`c${i}`} x={X(i) + slot / 2} y={Y(0) + 17} textAnchor="middle" className="dlabel" fontSize={13}>
+          {c}
+        </text>
+      ))}
+      {spec.xLabel && (
+        <text x={left + plotW / 2} y={Hd - 8} textAnchor="middle" className="dlabel">
+          {spec.xLabel}
+        </text>
+      )}
+      {spec.yLabel && (
+        <text x={14} y={top + plotH / 2} textAnchor="middle" className="dlabel" transform={`rotate(-90 14 ${top + plotH / 2})`}>
+          {spec.yLabel}
+        </text>
+      )}
+      {keyed &&
+        spec.series.map((s, j) => {
+          const kx = left + 8 + j * 110;
+          return (
+            <g key={`k${j}`}>
+              <rect x={kx} y={8} width={14} height={12} className="dline" style={{ fill: BAR_FILLS[j % BAR_FILLS.length] }} />
+              <text x={kx + 19} y={18} className="dlabel" fontSize={13}>
+                {s.label}
+              </text>
+            </g>
+          );
+        })}
+    </svg>
+  );
+}
+
+/** One pictogram symbol: a circle, or a sector of one (¼, ½, ¾) drawn anticlockwise from the top, so a part sits next to the whole circles before it. */
+function Symbol({ x, y, r, part }: { x: number; y: number; r: number; part: number }) {
+  if (part >= 1 - 1e-9) return <circle cx={x} cy={y} r={r} className="dline" style={{ fill: BAR_FILLS[1] }} />;
+  const a = part * 2 * Math.PI;
+  const ex = x - r * Math.sin(a);
+  const ey = y - r * Math.cos(a);
+  return <path d={`M ${x} ${y} L ${x} ${y - r} A ${r} ${r} 0 ${part > 0.5 ? 1 : 0} 0 ${ex} ${ey} Z`} className="dline" style={{ fill: BAR_FILLS[1] }} />;
+}
+
+/** Pictogram: a labelled row of symbols for each category, in a ruled table, with the key below. */
+function Pictogram({ spec }: { spec: Extract<DiagramSpec, { type: 'pictogram' }> }) {
+  const Wd = 380;
+  const rowH = 34;
+  const labelW = 112;
+  const r = 11;
+  const gap = 28;
+  const top = 6;
+  const tableH = spec.rows.length * rowH;
+  const Hd = top + tableH + (spec.key ? 44 : 10);
+  return (
+    <svg viewBox={`0 0 ${Wd} ${Hd}`} role="img" aria-label="Pictogram">
+      <rect x={4} y={top} width={Wd - 8} height={tableH} className="dline" />
+      <line x1={4 + labelW} y1={top} x2={4 + labelW} y2={top + tableH} className="dline" />
+      {spec.rows.map((row, i) => {
+        const y = top + i * rowH;
+        const full = row.symbols === null ? 0 : Math.floor(row.symbols + 1e-9);
+        const rest = row.symbols === null ? 0 : row.symbols - full;
+        const cx = (k: number) => 4 + labelW + 20 + k * gap;
+        return (
+          <g key={i}>
+            {i > 0 && <line x1={4} y1={y} x2={Wd - 4} y2={y} className="dline" />}
+            <text x={12} y={y + rowH / 2 + 5} className="dlabel" fontSize={14}>
+              {row.label}
+            </text>
+            {Array.from({ length: full }, (_, k) => (
+              <Symbol key={k} x={cx(k)} y={y + rowH / 2} r={r} part={1} />
+            ))}
+            {rest > 1e-9 && <Symbol x={cx(full)} y={y + rowH / 2} r={r} part={rest} />}
+          </g>
+        );
+      })}
+      {spec.key && (
+        <g>
+          <text x={12} y={top + tableH + 28} className="dlabel" fontSize={14}>
+            Key:
+          </text>
+          <Symbol x={66} y={top + tableH + 23} r={r} part={1} />
+          <text x={84} y={top + tableH + 28} className="dlabel" fontSize={14}>
+            {spec.key}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }

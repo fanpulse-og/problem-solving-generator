@@ -24,6 +24,10 @@ Higher includes all Foundation content, so every Foundation template is offered 
 | Surds (`num-surds`) | N8: simplifying surds, rationalising denominators |
 | Functions (`alg-functions`) | A7: composite and inverse functions |
 | Quadratic sequences (`alg-quadratic-sequences`) | A25: nth term of a quadratic sequence |
+| Negative and fractional powers (`num-index-evaluate`) | N7: fractional and negative indices |
+| Rationalising denominators (`num-rationalise`) | N8: rationalising denominators |
+| Exact trig values and trig graphs (`geom-exact-trig`) | G21 (exact values), A12 (graphs of sin and cos) |
+| Gradients and areas under curves (`alg-curve-gradient-area`) | A15: rates of change from tangents, areas under graphs |
 
 ## Higher-only levels or parts
 
@@ -39,6 +43,7 @@ Higher includes all Foundation content, so every Foundation template is offered 
 | Algebraic proof | “Show algebraically that…” (A6: argue mathematically) | “Prove algebraically that…” |
 | Straight lines (stretch) | Where the line crosses the x-axis | Perpendicular bisector (A9) |
 | Inequalities (stretch) | Two linear inequalities | A quadratic inequality (A22) |
+| Cubic, reciprocal and exponential graphs | Tables and graphs of y = x³ + c and y = k/x, finding a constant from a point | Recognising exponential graphs, y = abˣ from points (A12, A14) |
 
 ## Not in the KS3 programme of study
 

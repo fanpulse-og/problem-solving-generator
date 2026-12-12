@@ -2,7 +2,8 @@ import type { CSSProperties } from 'react';
 import { problemTopics } from '../engine/topics';
 import type { Strand, Tier } from '../engine/types';
 import { GOALS, STAR_WORDS, doneToday, resumeTally, stars, streak, tallyOf, thisWeek, type Progress, type Resume } from '../progress';
-import { tuitionHref } from '../components/Tuition';
+import { TuitionButton } from '../components/Tuition';
+import type { MockRelease } from '../engine/mock';
 import { Icon, type IconName } from '../components/Icon';
 import { LevelTabs, levelName } from '../components/LevelTabs';
 import { strandClass } from '../components/strand';
@@ -21,6 +22,8 @@ interface Props {
   onForget: () => void;
   onGoal: (goal: number) => void;
   onGo: (place: Place) => void;
+  /** A mock paper released in the last few weeks, to flag. */
+  newMock: MockRelease | null;
   /** Today's starter: five questions, the same for everyone today. */
   onToday: (mode: 'practice' | 'board') => void;
   onPractiseTopic: (strand: Strand, subtopic: string) => void;
@@ -123,7 +126,7 @@ function GoalCard({ progress, onGoal }: { progress: Progress; onGoal: (goal: num
   );
 }
 
-export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onCarryOn, onForget, onGoal, onGo, onToday, onPractiseTopic, onClearProgress }: Props) {
+export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onCarryOn, onForget, onGoal, onGo, onToday, newMock, onPractiseTopic, onClearProgress }: Props) {
   const now = new Date();
   const { shown, count } = pickTopics(progress, tier, now);
   const recent = progress.sessions.slice(0, 3);
@@ -185,6 +188,12 @@ export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onC
             </button>
           </div>
         </section>
+      )}
+
+      {newMock && (
+        <button type="button" className="new-banner" onClick={() => onGo('papers')}>
+          <span className="new-badge">New</span> The {newMock.name} papers are out. Sit them online or print them <Icon name="arrow" size={16} />
+        </button>
       )}
 
       <section className="actions" aria-label="What do you want to do?">
@@ -300,9 +309,10 @@ export function HomeView({ tier, progress, resume, onLevel, onQuickPractice, onC
           <span aria-hidden="true"> · </span>
           <a href="/a-level-year-13/">A-level Year 13</a>
         </p>
+        <p className="foot-tuition">
+          <TuitionButton /> <span>One-to-one online maths tuition</span>
+        </p>
         <p>
-          <a href={tuitionHref()}>Online maths tuition</a>
-          <span aria-hidden="true"> · </span>
           <a href="https://buymeacoffee.com/zainhusayn" target="_blank" rel="noopener noreferrer">
             Buy me a coffee
           </a>

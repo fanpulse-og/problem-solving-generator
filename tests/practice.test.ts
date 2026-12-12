@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isCorrect, marking, readNumbers } from '../src/engine/practice';
-import { buildMock, PAPER_LEVELS, PAPER_SETS, paperSeed } from '../src/engine/mock';
+import { ALL_PAPER_SETS, buildMock, MOCK_RELEASES, PAPER_LEVELS, paperSeed } from '../src/engine/mock';
 import { buildQuestion, generateSet, totalMarks } from '../src/engine/generate';
 import { TEMPLATES } from '../src/engine/registry';
 import { GRADE, GRADE_BAND, difficulty } from '../src/engine/difficulty';
@@ -74,7 +74,7 @@ describe('practice papers', () => {
   };
   const each = papers.map((spec) => [spec.id, spec] as const);
   it.each(each)('%s reaches the total marks with the right topic spread and no repeats, in every numbered set', (_, spec) => {
-    for (let set = 1; set <= PAPER_SETS; set++) {
+    for (const set of ALL_PAPER_SETS) {
       const qs = paper(spec, set);
       const total = totalMarks(qs);
       const name = `${spec.id} set ${set}`;
@@ -101,7 +101,7 @@ describe('practice papers', () => {
   });
 
   it.each(each)('%s runs from easy to hard over the grades of the real exam, a section at a time on Statistics and Mechanics papers', (_, spec) => {
-    for (let set = 1; set <= PAPER_SETS; set++) {
+    for (const set of ALL_PAPER_SETS) {
       const qs = paper(spec, set);
       const name = `${spec.id} set ${set}`;
       const sections = isALevel(spec.tier) ? spec.shares.map(([strand]) => qs.filter((q) => q.template.strand === strand)) : [qs];
@@ -122,9 +122,16 @@ describe('practice papers', () => {
     }
   });
 
+  it('release the monthly mocks in order, a few weeks apart, each with its own set', () => {
+    const dates = MOCK_RELEASES.map((r) => r.date);
+    expect([...dates].sort()).toEqual(dates);
+    expect(new Set(MOCK_RELEASES.map((r) => r.set)).size).toBe(MOCK_RELEASES.length);
+    for (let i = 1; i < dates.length; i++) expect(new Date(dates[i]).getTime() - new Date(dates[i - 1]).getTime()).toBeGreaterThan(20 * 86_400_000);
+  });
+
   it('give A-level papers both Year 12 and Year 13 questions', () => {
     for (const spec of papers.filter((p) => p.from))
-      for (let set = 1; set <= PAPER_SETS; set++) {
+      for (const set of ALL_PAPER_SETS) {
         const tiers = new Set(paper(spec, set).map((q) => q.tier));
         expect([...tiers].sort(), `${spec.id} set ${set}`).toEqual(['Y12', 'Y13']);
       }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PAPER_LEVELS, PAPER_SETS, paperLevel, paperTitle, type MockSpec } from '../engine/mock';
+import { PAPER_LEVELS, PAPER_SETS, isNewMock, nextMock, paperLevel, paperTitle, releasedMocks, type MockSpec } from '../engine/mock';
 import { PDF_SETS, mockPdfs, pdfHref, topicPdfs, type PdfInfo, type PdfPaper } from '../engine/pdfPapers';
 import { STRANDS, type Strand, type Tier } from '../engine/types';
 import type { Progress } from '../progress';
@@ -152,6 +152,40 @@ function PdfPapers({ tier }: { tier: Tier }) {
   );
 }
 
+const dateText = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+
+/** This year's monthly mock papers: the released ones, newest first, and when the next one is out. */
+function MockPapers({ level, best, onOpen }: { level: ReturnType<typeof paperLevel>; best: Map<string, number>; onOpen: Props['onOpen'] }) {
+  const mocks = releasedMocks();
+  const next = nextMock();
+  if (!mocks.length && !next) return null;
+  return (
+    <section className="mock-block" aria-labelledby="mocks-h">
+      <h2 id="mocks-h">Mock papers for summer 2027</h2>
+      <p>
+        A new full set of mock papers every month until the summer exams, the same for everyone.
+        {next ? ` Next: the ${next.name}, out on ${dateText(next.date)}.` : ''}
+      </p>
+      <div className="set-grid">
+        {mocks.map((r) => (
+          <section key={r.set} className={`set-card mock-card${isNewMock(r) ? ' is-new' : ''}`} aria-labelledby={`mock-${r.set}`}>
+            <h3 id={`mock-${r.set}`}>
+              {r.name} {isNewMock(r) && <span className="new-badge">New</span>}
+            </h3>
+            <p className="mock-date">Out {dateText(r.date)}</p>
+            <ul>
+              {level.papers.map((spec) => {
+                const title = paperTitle(level, spec, r.set);
+                return <PaperRow key={spec.id} spec={spec} title={title} best={best.get(title) ?? null} onOpen={(mode) => onOpen(spec, r.set, mode)} />;
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /**
  * Full practice papers for each level, in the format of the real exam. The
  * numbered sets never change, so a teacher can set "Set 2, Paper 1" and every
@@ -188,6 +222,7 @@ export function PapersView({ tier, progress, onLevel, onOpen }: Props) {
         <PdfPapers tier={level.tier} />
       ) : (
       <>
+      <MockPapers level={level} best={best} onOpen={onOpen} />
       <p className="pdf-intro">Each numbered set stays the same, so your teacher can set “Set 2, Paper 1” and everyone gets the same paper.</p>
       <div className="set-grid">
         {Array.from({ length: PAPER_SETS }, (_, i) => i + 1).map((set) => (
